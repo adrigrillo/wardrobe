@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#315c45" />
+    <meta
+      name="description"
+      content="Inventario privado y local para saber qué ropa tienes y dónde está."
+    />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"
+    />
+    <title>Mi armario</title>
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#contenido">Saltar al contenido</a>
+    <header class="site-header">
+      <a class="brand" href="#ubicaciones" aria-label="Mi armario, inicio">
+        <img src="./icon.svg" alt="" width="44" height="44" />
+        <span><strong>Mi armario</strong><small id="storage-status">Solo en este dispositivo</small></span>
+      </a>
+      <div class="header-actions">
+        <button id="install-button" class="button subtle" type="button" hidden>Instalar</button>
+        <button id="quick-add-button" class="button primary" type="button">+ Añadir prendas</button>
+      </div>
+    </header>
+
+    <nav class="main-nav" aria-label="Secciones principales">
+      <a href="#ubicaciones" data-route="ubicaciones"><span aria-hidden="true">⌂</span> Ubicaciones</a>
+      <a href="#prendas" data-route="prendas"><span aria-hidden="true">▦</span> Prendas</a>
+      <a href="#viaje" data-route="viaje"><span aria-hidden="true">◈</span> Viaje</a>
+      <a href="#ajustes" data-route="ajustes"><span aria-hidden="true">⚙</span> Ajustes</a>
+    </nav>
+
+    <main id="contenido" tabindex="-1">
+      <noscript>Esta aplicación necesita JavaScript para gestionar el inventario local.</noscript>
+      <div id="app" aria-busy="true">
+        <p class="loading">Abriendo tu armario…</p>
+      </div>
+    </main>
+
+    <dialog id="app-dialog" aria-labelledby="dialog-title">
+      <form id="dialog-form" method="dialog">
+        <div class="dialog-heading">
+          <div>
+            <p class="eyebrow" id="dialog-eyebrow"></p>
+            <h2 id="dialog-title">Editar</h2>
+          </div>
+          <button class="icon-button" value="cancel" aria-label="Cerrar" formnovalidate>×</button>
+        </div>
+        <div id="dialog-body"></div>
+        <p id="dialog-error" class="form-error" role="alert" hidden></p>
+        <div class="dialog-actions">
+          <button class="button subtle" value="cancel" formnovalidate>Cancelar</button>
+          <button id="dialog-submit" class="button primary" value="confirm">Guardar</button>
+        </div>
+      </form>
+    </dialog>
+
+    <input id="import-file" type="file" accept="application/json,.json" hidden />
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+    <script type="module" src="./app.mjs"></script>
+  </body>
+</html>

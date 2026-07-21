@@ -1,0 +1,67 @@
+name: Test and deploy Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      - name: Test JavaScript
+        run: node --test tests/*.test.mjs
+
+      - name: Test Python
+        run: python -m unittest discover -s tests -p 'test_*.py'
+
+      - name: Reject inventory files from the site
+        shell: bash
+        run: |
+          forbidden_files="$(find app -type f \( -iname '*.xlsx' -o -iname '*.json' \) -print)"
+          if [[ -n "$forbidden_files" ]]; then
+            echo "::error::app/ contiene archivos privados de inventario"
+            printf '%s\n' "$forbidden_files"
+            exit 1
+          fi
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: app
+
+  deploy:
+    runs-on: ubuntu-latest
+    needs: build
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

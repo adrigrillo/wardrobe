@@ -1,0 +1,48 @@
+# Inventario privado y copias locales
+data/
+backups/
+reports/
+*.backup.json
+*wardrobe-backup*.json
+import-report*.json
+migration-report*.json
+
+# Variables y configuración local
+.env
+.env.*
+!.env.example
+.codex/
+.agents/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# JavaScript y herramientas web
+node_modules/
+coverage/
+.nyc_output/
+dist/
+.cache/
+
+# Editores
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Sistema operativo y archivos temporales
+.DS_Store
+Thumbs.db
+*.log
+tmp/
+temp/
