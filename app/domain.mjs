@@ -363,6 +363,18 @@ export function availableQuantity(state, allocationId) {
   return allocation.status === STATUS.RETIRED ? 0 : unreservedQuantity(state, allocationId);
 }
 
+export function filterLocationAllocations(
+  state,
+  { locationId, usageId = "", status = "", season = "" },
+) {
+  return state.allocations.filter((allocation) => {
+    if (allocation.locationId !== locationId) return false;
+    if (usageId && allocation.usageId !== usageId) return false;
+    if (status && allocation.status !== status) return false;
+    return !season || itemById(state.models, allocation.modelId, "Modelo").season === season;
+  });
+}
+
 function addToAllocation(state, attributes, amount) {
   const existing = state.allocations.find(
     (allocation) => allocationKey(allocation) === allocationKey(attributes),

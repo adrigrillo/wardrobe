@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  SEASON,
   STATUS,
   addCatalogItem,
   addUnits,
@@ -9,6 +10,7 @@ import {
   changeStatus,
   changeUsage,
   createWardrobe,
+  filterLocationAllocations,
   finishTrip,
   moveUnits,
   removeFromTrip,
@@ -36,6 +38,29 @@ test("empieza sin ubicaciones ni usos", () => {
   const state = createWardrobe();
   assert.deepEqual(state.locations, []);
   assert.deepEqual(state.usages, []);
+});
+
+test("filtra los repartos de una ubicación por uso, estado y temporada", () => {
+  const state = createWardrobe();
+  const base = ids(state);
+  const gymId = addCatalogItem(state, { catalog: "usages", name: "Gimnasio" });
+  addUnits(state, { ...base, colorStyle: "Azules", season: SEASON.SUMMER, quantity: 2 });
+  addUnits(state, { ...base, usageId: gymId, colorStyle: "Azules", season: SEASON.SUMMER, status: STATUS.BROKEN, quantity: 1 });
+  addUnits(state, { ...base, colorStyle: "Botas", season: SEASON.WINTER, status: STATUS.RETIRED, quantity: 3 });
+  addUnits(state, { ...base, locationId: base.villageId, colorStyle: "Fuera", quantity: 4 });
+
+  const query = (filters = {}) =>
+    filterLocationAllocations(state, { locationId: base.locationId, ...filters });
+
+  assert.equal(query().reduce((sum, item) => sum + item.quantity, 0), 6);
+  assert.deepEqual(query({ usageId: gymId }).map((item) => item.quantity), [1]);
+  assert.deepEqual(query({ status: STATUS.RETIRED }).map((item) => item.quantity), [3]);
+  assert.deepEqual(query({ season: SEASON.WINTER }).map((item) => item.quantity), [3]);
+  assert.deepEqual(
+    query({ usageId: gymId, status: STATUS.BROKEN, season: SEASON.SUMMER }).map((item) => item.quantity),
+    [1],
+  );
+  assert.deepEqual(query({ usageId: gymId, season: SEASON.WINTER }), []);
 });
 
 test("suma identidades equivalentes y reclasifica sin crear duplicados", () => {

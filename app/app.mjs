@@ -8,6 +8,7 @@ import {
   changeUsage,
   createWardrobe,
   deleteModel,
+  filterLocationAllocations,
   finishTrip,
   moveUnits,
   reclassifyUnits,
@@ -69,6 +70,8 @@ let toastTimer;
 let deferRenderUntilDialogCloses = false;
 let dialogReturnFocus = null;
 const filters = { search: "", type: "", brand: "", location: "", usage: "", status: "", season: "" };
+const locationFilters = { usageId: "", status: "", season: "" };
+let filteredLocationId = "";
 
 function escapeHtml(value) {
   return String(value ?? "").replace(
@@ -324,7 +327,13 @@ function renderModelCard(model, { locationId = "", allocationFilter = null } = {
 function renderLocationDetail(locationId) {
   const locationItem = findById(wardrobe.locations, locationId);
   if (!locationItem) return `<p class="empty-state">Esa ubicación no existe. <a href="#ubicaciones">Volver</a></p>`;
-  const allocations = wardrobe.allocations.filter((item) => item.locationId === locationId);
+  const allAllocations = wardrobe.allocations.filter((item) => item.locationId === locationId);
+  const usageIds = new Set(allAllocations.map((item) => item.usageId));
+  if (locationFilters.usageId && !usageIds.has(locationFilters.usageId)) {
+    locationFilters.usageId = "";
+  }
+  const allocations = filterLocationAllocations(wardrobe, { locationId, ...locationFilters });
+  const allocationIds = new Set(allocations.map((item) => item.id));
   const modelIds = new Set(allocations.map((item) => item.modelId));
   const models = wardrobe.models.filter((model) => modelIds.has(model.id));
   const available = total(
@@ -337,14 +346,23 @@ function renderLocationDetail(locationId) {
     `${quantityLabel(available)} disponibles ahora. Las reservas de viaje se muestran dentro de cada reparto.`,
     `<a class="button subtle" href="#ubicaciones">← Todas las ubicaciones</a>`,
   )}
+  <section class="panel" aria-label="Filtrar prendas de esta ubicación">
+    <div class="section-heading"><h2>Filtrar prendas</h2><button class="button subtle small" type="button" data-action="clear-location-filters">Limpiar filtros</button></div>
+    <div class="form-grid">
+      ${filterSelect("Uso", "usageId", `<option value="">Todos</option>${options(wardrobe.usages.filter((item) => usageIds.has(item.id)), locationFilters.usageId, true)}`, "location-filter")}
+      ${filterSelect("Estado", "status", enumOptions(STATUS_LABEL, locationFilters.status, "Todos"), "location-filter")}
+      ${filterSelect("Temporada", "season", enumOptions(SEASON_LABEL, locationFilters.season, "Todas"), "location-filter")}
+    </div>
+  </section>
+  <p class="muted small" aria-live="polite" aria-atomic="true">${models.length} ${models.length === 1 ? "modelo" : "modelos"} · ${quantityLabel(total(allocations))}</p>
   <section class="model-grid">${
-    models.sort((a, b) => a.colorStyle.localeCompare(b.colorStyle, "es")).map((model) => renderModelCard(model, { locationId })).join("") ||
-    `<p class="empty-state">Todavía no hay prendas en esta ubicación.</p>`
+    models.sort((a, b) => a.colorStyle.localeCompare(b.colorStyle, "es")).map((model) => renderModelCard(model, { locationId, allocationFilter: (allocation) => allocationIds.has(allocation.id) })).join("") ||
+    `<p class="empty-state">${allAllocations.length ? "No hay prendas que coincidan con los filtros." : "Todavía no hay prendas en esta ubicación."}</p>`
   }</section>`;
 }
 
-function filterSelect(label, name, content) {
-  return `<label>${escapeHtml(label)}<select data-filter="${name}">${content}</select></label>`;
+function filterSelect(label, name, content, scope = "filter") {
+  return `<label>${escapeHtml(label)}<select data-${scope}="${name}">${content}</select></label>`;
 }
 
 function matchingModels() {
@@ -575,6 +593,11 @@ function render() {
   if (!supported.has(current.section)) {
     location.hash = "#ubicaciones";
     return;
+  }
+  const currentLocationId = current.section === "ubicaciones" ? current.detail : "";
+  if (currentLocationId !== filteredLocationId) {
+    for (const key of Object.keys(locationFilters)) locationFilters[key] = "";
+    filteredLocationId = currentLocationId;
   }
   setCurrentNavigation(current.section);
   app.setAttribute("aria-busy", "false");
@@ -931,6 +954,11 @@ app.addEventListener("input", (event) => {
 });
 
 app.addEventListener("change", (event) => {
+  if (event.target.dataset.locationFilter) {
+    locationFilters[event.target.dataset.locationFilter] = event.target.value;
+    render();
+    return;
+  }
   if (event.target.dataset.filter) {
     filters[event.target.dataset.filter] = event.target.value;
     updateModelResults();
@@ -963,6 +991,9 @@ app.addEventListener("click", async (event) => {
     else if (action === "clear-filters") {
       for (const key of Object.keys(filters)) filters[key] = "";
       app.innerHTML = renderGarments();
+    } else if (action === "clear-location-filters") {
+      for (const key of Object.keys(locationFilters)) locationFilters[key] = "";
+      render();
     } else if (action === "catalog-add") openCatalogAdd(button.dataset.catalog);
     else if (action === "catalog-rename") openCatalogRename(button.dataset.catalog, findById(wardrobe[button.dataset.catalog], button.dataset.id));
     else if (action === "catalog-toggle") {
