@@ -4,6 +4,7 @@ backups/
 reports/
 *.backup.json
 *wardrobe-backup*.json
+/inventario*.json
 import-report*.json
 migration-report*.json
 

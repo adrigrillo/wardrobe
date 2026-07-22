@@ -26,11 +26,17 @@ function ids(state) {
   return {
     typeId: named(state.types, "Zapatillas"),
     brandId: named(state.brands, "Sin marca"),
-    locationId: named(state.locations, "Alcorcón"),
-    villageId: named(state.locations, "Pueblo"),
-    usageId: named(state.usages, "Salir"),
+    locationId: addCatalogItem(state, { catalog: "locations", name: "Alcorcón" }),
+    villageId: addCatalogItem(state, { catalog: "locations", name: "Pueblo" }),
+    usageId: addCatalogItem(state, { catalog: "usages", name: "Salir" }),
   };
 }
+
+test("empieza sin ubicaciones ni usos", () => {
+  const state = createWardrobe();
+  assert.deepEqual(state.locations, []);
+  assert.deepEqual(state.usages, []);
+});
 
 test("suma identidades equivalentes y reclasifica sin crear duplicados", () => {
   const state = createWardrobe();
@@ -175,21 +181,12 @@ test("gestiona catálogos sin duplicados ni desactivar entradas referenciadas", 
   const unusedId = addCatalogItem(state, { catalog: "locations", name: "Trastero" });
   setCatalogItemActive(state, { catalog: "locations", id: unusedId, active: false });
   assert.equal(state.locations.find((location) => location.id === unusedId).active, false);
-  assert.throws(
-    () =>
-      setCatalogItemActive(state, {
-        catalog: "locations",
-        id: named(state.locations, "Sin ubicar"),
-        active: false,
-      }),
-    /protegida/,
-  );
 });
 
 test("cambia parcialmente el uso y no considera disponibles las retiradas", () => {
   const state = createWardrobe();
   const base = ids(state);
-  const gymId = named(state.usages, "Gimnasio");
+  const gymId = addCatalogItem(state, { catalog: "usages", name: "Gimnasio" });
   const { allocationId } = addUnits(state, {
     ...base,
     colorStyle: "Grises",

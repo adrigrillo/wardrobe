@@ -40,19 +40,6 @@ const TYPE_NAMES = [
   "Braga de cuello",
   "Guantes",
 ];
-const LOCATION_NAMES = ["Alcorcón", "Pueblo", "Coruña", "Sin ubicar"];
-const USAGE_NAMES = [
-  "Salir",
-  "Gimnasio",
-  "Guarreo",
-  "Montaña",
-  "Campo",
-  "Casa",
-  "Bici",
-  "Trabajo",
-  "Sin especificar",
-];
-
 const now = () => new Date().toISOString();
 const newId = () => globalThis.crypto.randomUUID();
 const CATALOGS = new Set(["types", "brands", "locations", "usages"]);
@@ -115,8 +102,8 @@ export function createWardrobe({ wardrobeId = newId() } = {}) {
     updatedAt: now(),
     types: catalog(TYPE_NAMES, "Sin especificar"),
     brands: catalog(["Sin marca"], "Sin marca"),
-    locations: catalog(LOCATION_NAMES, "Sin ubicar"),
-    usages: catalog(USAGE_NAMES, "Sin especificar"),
+    locations: [],
+    usages: [],
     models: [],
     allocations: [],
     trips: [],

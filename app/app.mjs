@@ -626,6 +626,11 @@ function quantityField(max, value = 1) {
 }
 
 function openAddUnits() {
+  if (!wardrobe.locations.some((item) => item.active) || !wardrobe.usages.some((item) => item.active)) {
+    location.hash = "#ajustes";
+    showToast("Añade al menos una ubicación y un uso antes de añadir prendas");
+    return;
+  }
   const defaultBrand = wardrobe.brands.find((item) => item.name === "Sin marca" && item.active) ?? wardrobe.brands.find((item) => item.active);
   showDialog({
     eyebrow: "Entrada de inventario",
