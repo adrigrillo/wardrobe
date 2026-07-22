@@ -35,6 +35,21 @@ class ImportInventoryTest(unittest.TestCase):
         second = IMPORTER._issue("name-parsing", 7, "Prenda", "Varias marcas")
         self.assertNotEqual(first["id"], second["id"])
 
+    def test_rejects_the_input_file_as_output(self):
+        with tempfile.TemporaryDirectory() as directory:
+            inventory = Path(directory) / "Inventario.xlsx"
+            original = b"source workbook"
+            inventory.write_bytes(original)
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), str(inventory), str(inventory)],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertIn("no pueden ser el mismo archivo", result.stderr)
+            self.assertEqual(inventory.read_bytes(), original)
+
     @unittest.skipUnless(
         (ROOT / "data" / "Inventario.xlsx").exists(),
         "el Excel privado no se publica en el repositorio",

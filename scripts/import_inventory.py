@@ -534,6 +534,8 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--check no admite un archivo de salida")
     if not args.check and not args.output:
         parser.error("falta el archivo JSON de salida")
+    if args.output and args.input.exists() and args.output.exists() and args.input.samefile(args.output):
+        parser.error("la entrada y la salida no pueden ser el mismo archivo")
 
     try:
         backup = build_backup(args.input)
