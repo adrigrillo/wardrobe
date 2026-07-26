@@ -171,7 +171,9 @@ main { width: min(1150px, calc(100% - 2rem)); min-height: 68vh; margin: 2rem aut
   height: 2.8rem;
   border-radius: .8rem;
   background: var(--green-pale);
+  font-family: "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif;
   font-size: 1.35rem;
+  line-height: 1;
 }
 .location-card h2, .model-card h2 { margin: .8rem 0 .25rem; font-size: 1.12rem; }
 .location-card p, .model-card p { margin: 0; color: var(--muted); font-size: .84rem; }
@@ -210,7 +212,7 @@ input, select, textarea {
   background: white;
 }
 textarea { min-height: 5.4rem; resize: vertical; }
-label { display: grid; gap: .35rem; font-size: .83rem; font-weight: 700; }
+label { display: grid; align-content: start; gap: .35rem; font-size: .83rem; font-weight: 700; }
 label > small { color: var(--muted); font-weight: 400; }
 .field-full { grid-column: 1 / -1; }
 
