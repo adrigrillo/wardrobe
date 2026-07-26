@@ -200,7 +200,31 @@ main { width: min(1150px, calc(100% - 2rem)); min-height: 68vh; margin: 2rem aut
 .toolbar .search { flex: 1; }
 .search { position: relative; }
 .search input { width: 100%; padding-left: 2.7rem; }
-.search::before { position: absolute; top: .69rem; left: 1rem; content: "⌕"; color: var(--muted); font-size: 1.2rem; }
+.search::before {
+  position: absolute;
+  top: 50%;
+  left: 1rem;
+  width: .55rem;
+  height: .55rem;
+  border: 2px solid var(--muted);
+  border-radius: 50%;
+  content: "";
+  transform: translateY(-60%);
+  pointer-events: none;
+}
+.search::after {
+  position: absolute;
+  top: calc(50% + .22rem);
+  left: 1.66rem;
+  width: .38rem;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--muted);
+  content: "";
+  transform: rotate(45deg);
+  transform-origin: left center;
+  pointer-events: none;
+}
 
 input, select, textarea {
   width: 100%;
