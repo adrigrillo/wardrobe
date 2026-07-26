@@ -1016,10 +1016,6 @@ app.addEventListener("click", async (event) => {
 
 dialogForm.addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (event.submitter?.value === "cancel") {
-    dialog.close("cancel");
-    return;
-  }
   if (!dialogForm.reportValidity()) return;
   const submit = document.querySelector("#dialog-submit");
   submit.disabled = true;
@@ -1042,6 +1038,10 @@ dialogForm.addEventListener("submit", async (event) => {
   } finally {
     submit.disabled = false;
   }
+});
+
+dialog.addEventListener("click", (event) => {
+  if (event.target.closest('button[value="cancel"]')) dialog.close("cancel");
 });
 
 dialog.addEventListener("close", () => {
