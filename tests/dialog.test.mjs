@@ -109,11 +109,18 @@ test("el alta inicial prepara el armario y continúa con la prenda", () => {
   assert.match(functionSource("renderLocations"), /data-action="setup"/);
 });
 
-test("las ubicaciones usan un icono neutro", () => {
+test("las ubicaciones admiten icono propio con fallback reconocible", () => {
+  const icon = functionSource("locationIcon");
+  assert.match(icon, /location\.icon/);
+  for (const fallback of ["🏙️", "🏡", "🌊", "❔", "📍"]) {
+    assert.ok(icon.includes(fallback), `Falta el fallback ${fallback}`);
+  }
+
   const renderer = functionSource("renderLocations");
-  assert.match(renderer, /class="location-icon"[^>]*>📍<\/span>/);
-  assert.doesNotMatch(renderer, /locationIcon\(/);
-  assert.doesNotMatch(appSource, /function locationIcon\(/);
+  assert.match(renderer, /escapeHtml\(locationIcon\(locationItem\)\)/);
+  assert.match(functionSource("openSetup"), /icon: data\.get\("icon"\)/);
+  assert.match(functionSource("openCatalogAdd"), /locationIconField\(\)/);
+  assert.match(functionSource("openCatalogRename"), /locationIconField\(item\.icon/);
 });
 
 test("el viaje no lista todo el armario antes de buscar", () => {

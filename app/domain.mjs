@@ -43,6 +43,7 @@ const TYPE_NAMES = [
 const now = () => new Date().toISOString();
 const newId = () => globalThis.crypto.randomUUID();
 const CATALOGS = new Set(["types", "brands", "locations", "usages"]);
+const LOCATION_ICON_MAX_LENGTH = 16;
 
 export function normalizeIdentity(value) {
   if (typeof value !== "string") throw new TypeError("La identidad debe ser texto");
@@ -59,6 +60,14 @@ function cleanText(value, label, allowEmpty = false) {
   const cleaned = value.trim().replace(/\s+/g, " ");
   if (!allowEmpty && !cleaned) throw new Error(`${label} es obligatorio`);
   return cleaned;
+}
+
+function cleanLocationIcon(value = "") {
+  const icon = cleanText(value ?? "", "Icono", true);
+  if (icon.length > LOCATION_ICON_MAX_LENGTH) {
+    throw new Error(`El icono no puede superar ${LOCATION_ICON_MAX_LENGTH} caracteres`);
+  }
+  return icon;
 }
 
 function quantity(value) {
@@ -185,6 +194,14 @@ export function validateWardrobe(state) {
   validateCatalog(state.brands, "Marcas");
   validateCatalog(state.locations, "Ubicaciones");
   validateCatalog(state.usages, "Usos");
+  for (const location of state.locations) {
+    if (
+      location.icon !== undefined &&
+      (!location.icon || cleanLocationIcon(location.icon) !== location.icon)
+    ) {
+      throw new Error("Ubicaciones: icono inválido");
+    }
+  }
   assertUniqueIds(state.models, "Modelos");
   assertUniqueIds(state.allocations, "Repartos");
   assertUniqueIds(state.trips, "Viajes");
@@ -285,7 +302,7 @@ function mutate(state, operation) {
   return result;
 }
 
-export function addCatalogItem(state, { catalog, name }) {
+export function addCatalogItem(state, { catalog, name, icon = "" }) {
   return mutate(state, (draft) => {
     const items = selectedCatalog(draft, catalog);
     const cleaned = cleanText(name, "Nombre");
@@ -294,17 +311,23 @@ export function addCatalogItem(state, { catalog, name }) {
       throw new Error("Ya existe una entrada con ese nombre");
     }
     const item = { id: newId(), name: cleaned, active: true };
+    const cleanedIcon = catalog === "locations" ? cleanLocationIcon(icon) : "";
+    if (cleanedIcon) item.icon = cleanedIcon;
     items.push(item);
     return item.id;
   });
 }
 
-export function renameCatalogItem(state, { catalog, id, name }) {
+export function renameCatalogItem(state, { catalog, id, name, icon }) {
   return mutate(state, (draft) => {
     const items = selectedCatalog(draft, catalog);
     const item = itemById(items, id, "Entrada de catálogo");
-    if (item.protected) throw new Error("Una entrada protegida no se puede renombrar");
     const cleaned = cleanText(name, "Nombre");
+    const editsProtectedLocationIcon =
+      catalog === "locations" && icon !== undefined && cleaned === item.name;
+    if (item.protected && !editsProtectedLocationIcon) {
+      throw new Error("Una entrada protegida no se puede renombrar");
+    }
     const normalized = normalizeIdentity(cleaned);
     if (
       items.some(
@@ -315,6 +338,11 @@ export function renameCatalogItem(state, { catalog, id, name }) {
       throw new Error("Ya existe una entrada con ese nombre");
     }
     item.name = cleaned;
+    if (catalog === "locations" && icon !== undefined) {
+      const cleanedIcon = cleanLocationIcon(icon);
+      if (cleanedIcon) item.icon = cleanedIcon;
+      else delete item.icon;
+    }
     return item.id;
   });
 }

@@ -236,6 +236,46 @@ test("gestiona catálogos sin duplicados ni desactivar entradas referenciadas", 
   assert.equal(state.locations.find((location) => location.id === unusedId).active, false);
 });
 
+test("guarda un icono opcional por ubicación sin romper ubicaciones antiguas", () => {
+  const state = createWardrobe();
+  const locationId = addCatalogItem(state, {
+    catalog: "locations",
+    name: "Casa",
+    icon: "  🏠  ",
+  });
+  const location = () => state.locations.find((item) => item.id === locationId);
+  assert.equal(location().icon, "🏠");
+
+  renameCatalogItem(state, {
+    catalog: "locations",
+    id: locationId,
+    name: "Casa principal",
+    icon: "🛏️",
+  });
+  assert.equal(location().name, "Casa principal");
+  assert.equal(location().icon, "🛏️");
+
+  location().protected = true;
+  renameCatalogItem(state, {
+    catalog: "locations",
+    id: locationId,
+    name: location().name,
+    icon: "🔒",
+  });
+  assert.equal(location().icon, "🔒");
+
+  const before = structuredClone(state);
+  assert.throws(
+    () => renameCatalogItem(state, { catalog: "locations", id: locationId, name: location().name, icon: "x".repeat(17) }),
+    /16 caracteres/,
+  );
+  assert.deepEqual(state, before);
+
+  renameCatalogItem(state, { catalog: "locations", id: locationId, name: location().name, icon: "" });
+  assert.equal("icon" in location(), false);
+  assert.equal(validateWardrobe(state), state);
+});
+
 test("cambia parcialmente el uso y no considera disponibles las retiradas", () => {
   const state = createWardrobe();
   const base = ids(state);

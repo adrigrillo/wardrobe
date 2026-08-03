@@ -143,6 +143,20 @@ function typeIcon(typeName) {
   return "👕";
 }
 
+function locationIcon(location) {
+  if (location.icon) return location.icon;
+  const normalized = normalizeSearch(location.name);
+  if (normalized.includes("alcorcon")) return "🏙️";
+  if (normalized.includes("pueblo")) return "🏡";
+  if (normalized.includes("coruna")) return "🌊";
+  if (normalized.includes("ubicar")) return "❔";
+  return "📍";
+}
+
+function locationIconField(value = "", fallback = "📍") {
+  return `<label>Icono<input name="icon" value="${escapeHtml(value)}" maxlength="16" placeholder="${escapeHtml(fallback)}" /><small>Emoji o símbolo breve; vacío usa el automático.</small></label>`;
+}
+
 function options(items, selected = "", includeInactive = false) {
   return [...items]
     .filter((item) => includeInactive || item.active || item.id === selected)
@@ -271,7 +285,7 @@ function renderLocations() {
       return `<article class="location-card">
         <button type="button" data-action="open-location" data-id="${escapeHtml(locationItem.id)}">
           <div class="card-content">
-            <span class="location-icon" aria-hidden="true">📍</span>
+            <span class="location-icon" aria-hidden="true">${escapeHtml(locationIcon(locationItem))}</span>
             <h2>${escapeHtml(locationItem.name)}</h2>
             <p>${quantityLabel(here)} disponibles · ${modelCount} modelos</p>
             <div class="badge-list">
@@ -571,9 +585,9 @@ function catalogPanel(catalog) {
     <div class="setting-list">${entries
       .map(
         (item) => `<div class="setting-row">
-          <span>${escapeHtml(item.name)} ${item.active ? "" : `<span class="badge retired">Inactivo</span>`}</span>
+          <span>${catalog === "locations" ? `<span aria-hidden="true">${escapeHtml(locationIcon(item))}</span> ` : ""}${escapeHtml(item.name)} ${item.active ? "" : `<span class="badge retired">Inactivo</span>`}</span>
           <span class="actions">
-            <button class="button subtle small" type="button" data-action="catalog-rename" data-catalog="${catalog}" data-id="${item.id}">Renombrar</button>
+            <button class="button subtle small" type="button" data-action="catalog-rename" data-catalog="${catalog}" data-id="${item.id}">${catalog === "locations" ? "Editar" : "Renombrar"}</button>
             ${item.protected ? "" : `<button class="button ${item.active ? "danger" : "subtle"} small" type="button" data-action="catalog-toggle" data-catalog="${catalog}" data-id="${item.id}" data-active="${item.active ? "false" : "true"}">${item.active ? "Desactivar" : "Activar"}</button>`}
           </span>
         </div>`,
@@ -707,12 +721,12 @@ function openSetup() {
     submitLabel: "Continuar",
     body: `<p class="muted small">Para añadir prendas necesitas una ubicación base y un uso principal.</p>
       <div class="form-grid">
-        ${needsLocation ? `<label>Primera ubicación<input name="location" required maxlength="100" placeholder="Casa" /></label>` : ""}
+        ${needsLocation ? `<label>Primera ubicación<input name="location" required maxlength="100" placeholder="Casa" /></label>${locationIconField()}` : ""}
         ${needsUsage ? `<label>Primer uso<input name="usage" required maxlength="100" placeholder="Diario" /></label>` : ""}
       </div>`,
     action: (data) =>
       mutate((state) => {
-        if (needsLocation) addCatalogItem(state, { catalog: "locations", name: data.get("location") });
+        if (needsLocation) addCatalogItem(state, { catalog: "locations", name: data.get("location"), icon: data.get("icon") });
         if (needsUsage) addCatalogItem(state, { catalog: "usages", name: data.get("usage") });
       }, "Armario preparado"),
     afterSubmit: openAddUnits,
@@ -922,19 +936,33 @@ function openDeleteModel(model) {
 }
 
 function openCatalogAdd(catalog) {
+  const isLocation = catalog === "locations";
   showDialog({
     title: `Añadir a ${CATALOG_LABEL[catalog].toLocaleLowerCase("es")}`,
     submitLabel: "Añadir",
-    body: `<label>Nombre<input name="name" required maxlength="100" /></label>`,
-    action: (data) => mutate((state) => addCatalogItem(state, { catalog, name: data.get("name") }), "Elemento añadido"),
+    body: isLocation
+      ? `<div class="form-grid"><label>Nombre<input name="name" required maxlength="100" /></label>${locationIconField()}</div>`
+      : `<label>Nombre<input name="name" required maxlength="100" /></label>`,
+    action: (data) =>
+      mutate(
+        (state) => addCatalogItem(state, { catalog, name: data.get("name"), ...(isLocation ? { icon: data.get("icon") } : {}) }),
+        "Elemento añadido",
+      ),
   });
 }
 
 function openCatalogRename(catalog, item) {
+  const isLocation = catalog === "locations";
   showDialog({
-    title: `Renombrar ${item.name}`,
-    body: `<label>Nombre<input name="name" value="${escapeHtml(item.name)}" required maxlength="100" /></label>`,
-    action: (data) => mutate((state) => renameCatalogItem(state, { catalog, id: item.id, name: data.get("name") }), "Nombre actualizado"),
+    title: `${isLocation ? "Editar" : "Renombrar"} ${item.name}`,
+    body: isLocation
+      ? `<div class="form-grid"><label>Nombre<input name="name" value="${escapeHtml(item.name)}" required maxlength="100" ${item.protected ? "readonly" : ""} /></label>${locationIconField(item.icon ?? "", locationIcon(item))}</div>`
+      : `<label>Nombre<input name="name" value="${escapeHtml(item.name)}" required maxlength="100" /></label>`,
+    action: (data) =>
+      mutate(
+        (state) => renameCatalogItem(state, { catalog, id: item.id, name: data.get("name"), ...(isLocation ? { icon: data.get("icon") } : {}) }),
+        isLocation ? "Ubicación actualizada" : "Nombre actualizado",
+      ),
   });
 }
 
