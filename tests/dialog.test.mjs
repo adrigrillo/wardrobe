@@ -19,6 +19,7 @@ test("Enter guarda el formulario del diálogo", async () => {
   assert.equal(form.match(/<button[^>]+type="button"[^>]+value="cancel"/g).length, 2);
   assert.match(form, /<button id="dialog-submit"[^>]+type="submit"/);
   assert.doesNotMatch(form, /<button(?![^>]+type=)/);
+  assert.doesNotMatch(form, /dialog-eyebrow/);
 });
 
 test("cambiar de ruta vuelve arriba y enfoca el contenido", () => {
@@ -59,6 +60,54 @@ test("añadir prendas exige elegir los campos críticos", () => {
     assert.ok(options, `Falta el selector ${name}`);
     assert.match(options, new RegExp(`<option(?=[^>]*value="")(?=[^>]*selected)(?=[^>]*disabled)[^>]*>${label}</option>`));
   }
+});
+
+test("los diálogos de reparto muestran la prenda seleccionada", () => {
+  const context = functionSource("allocationContext");
+  for (const token of [
+    "modelNames(",
+    'catalogName("locations"',
+    'catalogName("usages"',
+    "STATUS_LABEL",
+    "availableFor(",
+    "reservedFor(",
+  ]) {
+    assert.ok(context.includes(token), `Falta ${token}`);
+  }
+
+  for (const name of ["openMove", "openUsage", "openStatus", "openReclassify", "openReserve", "openRemoveTrip"]) {
+    assert.match(functionSource(name), /allocationContext\(/);
+  }
+});
+
+test("los cambios de reparto exigen un valor distinto", () => {
+  const move = functionSource("openMove");
+  assert.match(move, /Selecciona otra ubicación/);
+  assert.match(move, /item\.id !== allocation\.locationId/);
+
+  const usage = functionSource("openUsage");
+  assert.match(usage, /Selecciona otro uso/);
+  assert.match(usage, /item\.id !== allocation\.usageId/);
+
+  const status = functionSource("openStatus");
+  assert.match(status, /value !== current/);
+  assert.match(status, /Selecciona otro estado/);
+});
+
+test("el alta inicial prepara el armario y continúa con la prenda", () => {
+  assert.match(functionSource("openAddUnits"), /if \(!setupReady\(\)\) {\s*openSetup\(\);\s*return;/);
+  const setup = functionSource("openSetup");
+  assert.match(setup, /catalog: "locations"/);
+  assert.match(setup, /catalog: "usages"/);
+  assert.match(setup, /afterSubmit: openAddUnits/);
+  assert.match(functionSource("renderLocations"), /data-action="setup"/);
+});
+
+test("las ubicaciones usan un icono neutro", () => {
+  const renderer = functionSource("renderLocations");
+  assert.match(renderer, /class="location-icon"[^>]*>📍<\/span>/);
+  assert.doesNotMatch(renderer, /locationIcon\(/);
+  assert.doesNotMatch(appSource, /function locationIcon\(/);
 });
 
 test("el viaje no lista todo el armario antes de buscar", () => {

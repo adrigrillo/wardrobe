@@ -1,7 +1,7 @@
 :root {
   color-scheme: light;
   --ink: #202720;
-  --muted: #687168;
+  --muted: #626b63;
   --paper: #fffdf8;
   --canvas: #f6f1e7;
   --line: #ded8ca;
@@ -115,7 +115,6 @@ main { width: min(1150px, calc(100% - 2rem)); min-height: 68vh; margin: 2rem aut
 .page-heading { align-items: end; margin-bottom: 1.5rem; }
 .page-heading h1 { margin: .12rem 0; font-family: Georgia, serif; font-size: clamp(2rem, 5vw, 3.2rem); line-height: 1; }
 .page-heading p { max-width: 44rem; margin: .5rem 0 0; color: var(--muted); }
-.eyebrow { margin: 0 0 .35rem; color: var(--orange); font-size: .75rem; font-weight: 800; letter-spacing: .09em; text-transform: uppercase; }
 .muted { color: var(--muted); }
 .small { font-size: .82rem; }
 
@@ -250,7 +249,6 @@ label > small { color: var(--muted); font-weight: 400; }
 .model-card header { display: flex; gap: .8rem; align-items: start; }
 .model-card header h2 { margin-top: .1rem; }
 .model-card footer { display: flex; flex-wrap: wrap; gap: .45rem; padding: .8rem 1.1rem 1.05rem; border-top: 1px solid var(--line); }
-.model-card.retired { opacity: .68; }
 .allocation-list { display: grid; gap: .7rem; margin-top: 1.2rem; }
 .allocation { padding: .85rem; border: 1px solid var(--line); border-radius: .75rem; background: white; }
 .allocation p { margin: .25rem 0 0; }
@@ -281,20 +279,23 @@ details.filter-options:not([open]) > .filter-options-body { display: grid; }
 .section-heading { margin: 1.8rem 0 .8rem; }
 .section-heading h2, .panel h2 { margin: 0; font-family: Georgia, serif; }
 .setting-list { display: grid; gap: .4rem; margin-top: .8rem; }
-.setting-row { padding: .55rem .1rem; border-bottom: 1px solid var(--line); }
+.setting-row { flex-wrap: wrap; padding: .55rem .1rem; border-bottom: 1px solid var(--line); }
 .setting-row:last-child { border-bottom: 0; }
-.setting-row .actions { display: flex; gap: .3rem; }
+.setting-row .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .3rem; margin-left: auto; }
 
 .trip-hero { padding: 1.5rem; border-radius: 1.2rem; background: var(--green); color: white; box-shadow: var(--shadow); }
-.trip-hero .eyebrow, .trip-hero .muted { color: #d4e9dc; }
+.trip-hero .muted, .trip-date { color: #d4e9dc; }
 .trip-hero h2 { margin: .2rem 0; font-family: Georgia, serif; font-size: 2rem; }
+.trip-date { margin: .35rem 0; font-size: .82rem; font-weight: 700; }
 .trip-hero .button.subtle { border-color: transparent; }
 .history-list { display: grid; gap: .65rem; padding: 0; list-style: none; }
 .history-list li { padding: .9rem 0; border-bottom: 1px solid var(--line); }
 
-.notice { margin: 1rem 0; padding: .85rem 1rem; border-left: 4px solid var(--orange); border-radius: .4rem; background: var(--orange-pale); }
-.notice.good { border-color: var(--green); background: var(--green-pale); }
+.notice { margin: 1rem 0; padding: .85rem 1rem; border: 1px solid #e8c3ae; border-radius: .7rem; background: var(--orange-pale); }
+.notice.good { border-color: #bfd3c6; background: var(--green-pale); }
+.notice p, .panel:not(.empty-state) > p { max-width: 44rem; }
 .notice p { margin: 0; }
+.notice-action { display: inline-flex; align-items: center; min-height: 2.75rem; font-weight: 700; }
 
 dialog {
   width: min(620px, calc(100% - 2rem));
@@ -313,6 +314,11 @@ dialog form { display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; 
 .dialog-heading { display: flex; align-items: start; justify-content: space-between; gap: 1rem; margin: 0; padding: 1.25rem 1.25rem 1.2rem; }
 .dialog-heading h2 { margin: 0; font-family: Georgia, serif; font-size: 1.65rem; }
 #dialog-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 1.25rem; }
+.dialog-context { margin-bottom: 1rem; padding: .8rem; border-radius: .75rem; background: var(--green-pale); }
+.dialog-context-heading { display: flex; align-items: center; gap: .75rem; }
+.dialog-context-heading .type-icon { flex: 0 0 auto; background: var(--paper); }
+.dialog-context p { margin: .4rem 0 0; }
+.dialog-context-heading p { margin-top: .15rem; color: var(--muted); font-size: .84rem; }
 .dialog-actions { position: sticky; bottom: 0; display: flex; justify-content: end; gap: .5rem; margin-top: 1rem; border-top: 1px solid var(--line); padding: .9rem 1.25rem; background: var(--paper); }
 .form-error { margin: .8rem 1.25rem 0; padding: .65rem; border-radius: .5rem; background: #fff0ef; color: var(--red); }
 
@@ -372,6 +378,10 @@ dialog form { display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; 
   .header-actions .button { padding-inline: .75rem; font-size: .8rem; }
   .stats-grid { grid-template-columns: 1fr 1fr; gap: .65rem; }
   .stat { padding: .75rem; }
+}
+
+@media (pointer: coarse) {
+  .button.small, .icon-button, .allocation-controls > summary, .model-controls > summary { min-height: 2.75rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -66,6 +66,7 @@ const CATALOG_LABEL = {
 
 let wardrobe;
 let dialogAction = null;
+let dialogAfterSubmit = null;
 let deferredInstall = null;
 let toastTimer;
 let deferRenderUntilDialogCloses = false;
@@ -142,15 +143,6 @@ function typeIcon(typeName) {
   return "👕";
 }
 
-function locationIcon(name) {
-  const normalized = normalizeSearch(name);
-  if (normalized.includes("alcorcon")) return "🏙️";
-  if (normalized.includes("pueblo")) return "🏡";
-  if (normalized.includes("coruna")) return "🌊";
-  if (normalized.includes("ubicar")) return "❔";
-  return "📍";
-}
-
 function options(items, selected = "", includeInactive = false) {
   return [...items]
     .filter((item) => includeInactive || item.active || item.id === selected)
@@ -199,6 +191,25 @@ function quantityLabel(quantity) {
   return `${quantity} ${quantity === 1 ? "unidad" : "unidades"}`;
 }
 
+function allocationContext(allocation, entry = null) {
+  const source = allocation ?? findById(wardrobe.allocations, entry.allocationId);
+  const snapshot = entry ?? source;
+  const names = modelNames(modelById(snapshot.modelId));
+  const reserved = entry ? 0 : reservedFor(source);
+  const available = entry ? 0 : availableFor(source);
+  const quantities = entry
+    ? `${quantityLabel(entry.quantity)} en este viaje`
+    : `${quantityLabel(source.quantity)} en este reparto · ${available} ${available === 1 ? "disponible" : "disponibles"}${reserved ? ` · ${reserved} en viaje` : ""}`;
+  return `<section class="dialog-context" aria-label="Prenda seleccionada">
+    <div class="dialog-context-heading">
+      <span class="type-icon" aria-hidden="true">${typeIcon(names.type)}</span>
+      <div><strong>${escapeHtml(names.style)}</strong><p>${escapeHtml(names.type)} · ${escapeHtml(names.brand)}</p></div>
+    </div>
+    <p><strong>Ubicación base:</strong> ${escapeHtml(catalogName("locations", snapshot.locationId))} · <strong>Uso:</strong> ${escapeHtml(catalogName("usages", snapshot.usageId))} · <strong>Estado:</strong> ${escapeHtml(STATUS_LABEL[snapshot.status])}</p>
+    <p class="muted small">${quantities}</p>
+  </section>`;
+}
+
 function setupReady() {
   return wardrobe.locations.some((item) => item.active) && wardrobe.usages.some((item) => item.active);
 }
@@ -232,7 +243,7 @@ function renderLocations() {
       <p>Importa una copia existente o crea al menos una ubicación y un uso.</p>
       <div class="empty-actions">
         <button class="button primary" type="button" data-action="import">Importar copia</button>
-        <a class="button subtle" href="#ajustes">Configurar armario</a>
+        <button class="button subtle" type="button" data-action="setup">Configurar armario</button>
       </div>
     </section>`;
   }
@@ -260,7 +271,7 @@ function renderLocations() {
       return `<article class="location-card">
         <button type="button" data-action="open-location" data-id="${escapeHtml(locationItem.id)}">
           <div class="card-content">
-            <span class="location-icon" aria-hidden="true">${locationIcon(locationItem.name)}</span>
+            <span class="location-icon" aria-hidden="true">📍</span>
             <h2>${escapeHtml(locationItem.name)}</h2>
             <p>${quantityLabel(here)} disponibles · ${modelCount} modelos</p>
             <div class="badge-list">
@@ -284,7 +295,7 @@ function renderLocations() {
       <article class="stat"><strong>${broken}</strong><span>rotas pero usables</span></article>
       <article class="stat"><strong>${retired}</strong><span>retiradas</span></article>
     </section>
-    ${active ? `<aside class="notice good"><p><strong>${escapeHtml(active.name)}</strong> está activo${active.destination ? ` en ${escapeHtml(active.destination)}` : ""}. <a href="#viaje">Gestionar viaje</a></p></aside>` : ""}
+    ${active ? `<aside class="notice good"><p><strong>${escapeHtml(active.name)}</strong> está activo${active.destination ? ` en ${escapeHtml(active.destination)}` : ""}. <a class="notice-action" href="#viaje">Gestionar viaje</a></p></aside>` : ""}
     <section class="location-grid" aria-label="Ubicaciones">${cards || `<p class="empty-state">No hay ubicaciones activas.</p>`}</section>`;
 }
 
@@ -292,9 +303,11 @@ function allocationHtml(allocation, { tripActive = Boolean(activeTrip()) } = {})
   const available = availableFor(allocation);
   const reserved = reservedFor(allocation);
   const changeable = changeableFor(allocation);
+  const canMove = wardrobe.locations.some((item) => item.active && item.id !== allocation.locationId);
+  const canChangeUsage = wardrobe.usages.some((item) => item.active && item.id !== allocation.usageId);
   const managementActions = available
-    ? `<button class="button subtle small" type="button" data-action="move" data-id="${allocation.id}">Mover</button>
-      <button class="button subtle small" type="button" data-action="change-usage" data-id="${allocation.id}">Cambiar uso</button>
+    ? `${canMove ? `<button class="button subtle small" type="button" data-action="move" data-id="${allocation.id}">Mover</button>` : ""}
+      ${canChangeUsage ? `<button class="button subtle small" type="button" data-action="change-usage" data-id="${allocation.id}">Cambiar uso</button>` : ""}
       <button class="button subtle small" type="button" data-action="change-status" data-id="${allocation.id}">Estado</button>
       <button class="button subtle small" type="button" data-action="reclassify" data-id="${allocation.id}">Reclasificar</button>`
     : allocation.status === STATUS.RETIRED && changeable
@@ -525,7 +538,7 @@ function renderTrip() {
   )}
   <section class="trip-hero">
     <div class="trip-heading">
-      <div><p class="eyebrow">Desde ${escapeHtml(formatDate(trip.startedAt))}</p><h2>${quantityLabel(total(entries))} en viaje</h2><p class="muted">${trip.notes ? escapeHtml(trip.notes) : "Los cambios de estado o identidad hechos aquí se conservarán al volver."}</p></div>
+      <div><h2>${quantityLabel(total(entries))} en viaje</h2><p class="trip-date">Desde ${escapeHtml(formatDate(trip.startedAt))}</p><p class="muted">${trip.notes ? escapeHtml(trip.notes) : "Los cambios de estado o identidad hechos aquí se conservarán al volver."}</p></div>
       <button class="button subtle" type="button" data-action="finish-trip">Finalizar viaje</button>
     </div>
   </section>
@@ -656,15 +669,15 @@ function showToast(message) {
   }, 3800);
 }
 
-function showDialog({ eyebrow = "", title, submitLabel = "Guardar", body, action }) {
+function showDialog({ title, submitLabel = "Guardar", body, action, afterSubmit = null }) {
   dialogReturnFocus = document.activeElement;
-  document.querySelector("#dialog-eyebrow").textContent = eyebrow;
   document.querySelector("#dialog-title").textContent = title;
   document.querySelector("#dialog-submit").textContent = submitLabel;
   dialogBody.innerHTML = body;
   dialogError.hidden = true;
   dialogError.textContent = "";
   dialogAction = action;
+  dialogAfterSubmit = afterSubmit;
   dialog.showModal();
   dialogBody.querySelector("input, select, textarea")?.focus();
 }
@@ -682,15 +695,37 @@ function quantityField(max, value = 1) {
   return `<label>Cantidad<input name="quantity" type="number" min="1" max="${max}" step="1" value="${Math.min(value, max)}" required /><small>Máximo: ${max}</small></label>`;
 }
 
+function openSetup() {
+  const needsLocation = !wardrobe.locations.some((item) => item.active);
+  const needsUsage = !wardrobe.usages.some((item) => item.active);
+  if (!needsLocation && !needsUsage) {
+    openAddUnits();
+    return;
+  }
+  showDialog({
+    title: "Prepara tu armario",
+    submitLabel: "Continuar",
+    body: `<p class="muted small">Para añadir prendas necesitas una ubicación base y un uso principal.</p>
+      <div class="form-grid">
+        ${needsLocation ? `<label>Primera ubicación<input name="location" required maxlength="100" placeholder="Casa" /></label>` : ""}
+        ${needsUsage ? `<label>Primer uso<input name="usage" required maxlength="100" placeholder="Diario" /></label>` : ""}
+      </div>`,
+    action: (data) =>
+      mutate((state) => {
+        if (needsLocation) addCatalogItem(state, { catalog: "locations", name: data.get("location") });
+        if (needsUsage) addCatalogItem(state, { catalog: "usages", name: data.get("usage") });
+      }, "Armario preparado"),
+    afterSubmit: openAddUnits,
+  });
+}
+
 function openAddUnits() {
   if (!setupReady()) {
-    location.hash = "#ajustes";
-    showToast("Añade al menos una ubicación y un uso antes de añadir prendas");
+    openSetup();
     return;
   }
   const defaultBrand = wardrobe.brands.find((item) => item.name === "Sin marca" && item.active) ?? wardrobe.brands.find((item) => item.active);
   showDialog({
-    eyebrow: "Entrada de inventario",
     title: "Añadir prendas",
     submitLabel: "Añadir",
     body: `<div class="form-grid">
@@ -728,10 +763,9 @@ function openAddUnits() {
 function openMove(allocation) {
   const max = availableFor(allocation);
   showDialog({
-    eyebrow: "Cambio permanente",
     title: "Mover prendas",
     submitLabel: "Mover",
-    body: `<div class="form-grid">${quantityField(max, max)}<label>Nueva ubicación<select name="locationId" required>${options(wardrobe.locations, allocation.locationId)}</select></label></div>`,
+    body: `${allocationContext(allocation)}<div class="form-grid">${quantityField(max, max)}<label>Nueva ubicación<select name="locationId" required><option value="" selected disabled>Selecciona otra ubicación</option>${options(wardrobe.locations.filter((item) => item.id !== allocation.locationId))}</select></label></div>`,
     action: (data) =>
       mutate(
         (state) => moveUnits(state, { allocationId: allocation.id, quantity: Number(data.get("quantity")), locationId: data.get("locationId") }),
@@ -743,9 +777,8 @@ function openMove(allocation) {
 function openUsage(allocation) {
   const max = availableFor(allocation);
   showDialog({
-    eyebrow: "Uso principal",
     title: "Cambiar uso",
-    body: `<div class="form-grid">${quantityField(max, max)}<label>Nuevo uso<select name="usageId" required>${options(wardrobe.usages, allocation.usageId)}</select></label></div>`,
+    body: `${allocationContext(allocation)}<div class="form-grid">${quantityField(max, max)}<label>Nuevo uso<select name="usageId" required><option value="" selected disabled>Selecciona otro uso</option>${options(wardrobe.usages.filter((item) => item.id !== allocation.usageId))}</select></label></div>`,
     action: (data) =>
       mutate(
         (state) => changeUsage(state, { allocationId: allocation.id, quantity: Number(data.get("quantity")), usageId: data.get("usageId") }),
@@ -757,10 +790,10 @@ function openUsage(allocation) {
 function openStatus({ allocation = null, entry = null }) {
   const current = entry?.status ?? allocation.status;
   const max = entry?.quantity ?? changeableFor(allocation);
+  const statusOptions = Object.fromEntries(Object.entries(STATUS_LABEL).filter(([value]) => value !== current));
   showDialog({
-    eyebrow: entry ? "Durante el viaje" : "Condición de la prenda",
     title: "Cambiar estado",
-    body: `<div class="form-grid">${quantityField(max, max)}<label>Nuevo estado<select name="status">${enumOptions(STATUS_LABEL, current)}</select></label></div>
+    body: `${allocationContext(allocation, entry)}<div class="form-grid">${quantityField(max, max)}<label>Nuevo estado<select name="status" required><option value="" selected disabled>Selecciona otro estado</option>${enumOptions(statusOptions)}</select></label></div>
       <aside class="notice"><p><strong>Rota</strong> sigue siendo usable. <strong>Retirada</strong> queda archivada y deja de estar disponible.</p></aside>`,
     action: (data) =>
       mutate(
@@ -780,10 +813,9 @@ function openReclassify({ allocation = null, entry = null }) {
   const model = modelById(sourceAllocation.modelId);
   const max = entry?.quantity ?? availableFor(sourceAllocation);
   showDialog({
-    eyebrow: "Nueva identidad",
     title: "Reclasificar prendas",
     submitLabel: "Reclasificar",
-    body: `<p class="muted small">Separa las unidades seleccionadas en otro modelo. Si la combinación ya existe, se sumarán allí.</p>
+    body: `${allocationContext(sourceAllocation, entry)}<p class="muted small">Separa las unidades seleccionadas en otro modelo. Si la combinación ya existe, se sumarán allí.</p>
       <div class="form-grid">
         ${quantityField(max, max)}
         <label>Tipo<select name="typeId" required>${options(wardrobe.types, model.typeId)}</select></label>
@@ -812,10 +844,9 @@ function openReclassify({ allocation = null, entry = null }) {
 function openReserve(allocation) {
   const max = availableFor(allocation);
   showDialog({
-    eyebrow: activeTrip()?.name ?? "Viaje",
-    title: "Añadir al viaje",
+    title: `Añadir a ${activeTrip()?.name ?? "viaje"}`,
     submitLabel: "Añadir",
-    body: `<div class="form-grid">${quantityField(max, Math.min(max, 1))}<label>Equipaje<input name="equipment" maxlength="80" placeholder="Mochila, maleta… (opcional)" /></label></div>
+    body: `${allocationContext(allocation)}<div class="form-grid">${quantityField(max, Math.min(max, 1))}<label>Equipaje<input name="equipment" maxlength="80" placeholder="Mochila, maleta… (opcional)" /></label></div>
       <p class="muted small">La ubicación base no cambia, pero estas unidades dejarán de aparecer como disponibles allí.</p>`,
     action: (data) =>
       mutate(
@@ -827,10 +858,9 @@ function openReserve(allocation) {
 
 function openRemoveTrip(entry) {
   showDialog({
-    eyebrow: "Devolver a disponible",
     title: "Quitar del viaje",
     submitLabel: "Quitar",
-    body: `<p>Dejarán de estar asignadas al viaje y conservarán su ubicación base y su estado.</p>${quantityField(entry.quantity, entry.quantity)}`,
+    body: `${allocationContext(null, entry)}<p>Dejarán de estar asignadas al viaje y conservarán su ubicación base y su estado.</p>${quantityField(entry.quantity, entry.quantity)}`,
     action: (data) =>
       mutate(
         (state) => removeFromTrip(state, { tripEntryId: entry.id, quantity: Number(data.get("quantity")) }),
@@ -841,7 +871,6 @@ function openRemoveTrip(entry) {
 
 function openStartTrip() {
   showDialog({
-    eyebrow: "Un solo viaje activo",
     title: "Iniciar viaje",
     submitLabel: "Iniciar",
     body: `<div class="form-grid">
@@ -860,8 +889,7 @@ function openStartTrip() {
 function openFinishTrip() {
   const trip = activeTrip();
   showDialog({
-    eyebrow: trip.name,
-    title: "Finalizar viaje",
+    title: `Finalizar ${trip.name}`,
     submitLabel: "Finalizar",
     body: `<p>Las ${quantityLabel(total(tripEntries(trip)))} dejarán de estar asignadas al viaje. Las que no estén retiradas volverán a estar disponibles en sus ubicaciones base; todos los cambios se conservarán.</p>`,
     action: () => mutate((state) => finishTrip(state), "Viaje finalizado"),
@@ -870,8 +898,7 @@ function openFinishTrip() {
 
 function openEditModel(model) {
   showDialog({
-    eyebrow: model.colorStyle,
-    title: "Editar detalles",
+    title: `Editar ${model.colorStyle}`,
     body: `<div class="form-grid">
       <label>Temporada<select name="season">${enumOptions(SEASON_LABEL, model.season)}</select></label>
       <label class="field-full">Notas<textarea name="notes" maxlength="500">${escapeHtml(model.notes)}</textarea></label>
@@ -890,8 +917,7 @@ function openEditModel(model) {
 function openDeleteModel(model) {
   const units = total(wardrobe.allocations.filter((item) => item.modelId === model.id));
   showDialog({
-    eyebrow: "Solo para errores de alta",
-    title: "Eliminar modelo definitivamente",
+    title: `Eliminar ${model.colorStyle}`,
     submitLabel: "Eliminar",
     body: `<aside class="notice"><p>Esto borrará ${quantityLabel(units)} y sus repartos. Para conservar el historial normal, cambia su estado a “Retirada”.</p></aside>
       <label>Escribe ELIMINAR para confirmar<input name="confirmation" required pattern="ELIMINAR" autocomplete="off" /></label>`,
@@ -901,7 +927,6 @@ function openDeleteModel(model) {
 
 function openCatalogAdd(catalog) {
   showDialog({
-    eyebrow: "Catálogo",
     title: `Añadir a ${CATALOG_LABEL[catalog].toLocaleLowerCase("es")}`,
     submitLabel: "Añadir",
     body: `<label>Nombre<input name="name" required maxlength="100" /></label>`,
@@ -911,8 +936,7 @@ function openCatalogAdd(catalog) {
 
 function openCatalogRename(catalog, item) {
   showDialog({
-    eyebrow: "Catálogo",
-    title: "Renombrar",
+    title: `Renombrar ${item.name}`,
     body: `<label>Nombre<input name="name" value="${escapeHtml(item.name)}" required maxlength="100" /></label>`,
     action: (data) => mutate((state) => renameCatalogItem(state, { catalog, id: item.id, name: data.get("name") }), "Nombre actualizado"),
   });
@@ -938,7 +962,6 @@ function confirmImport(candidate, exportedAt = "") {
   validateWardrobe(candidate);
   const units = total(candidate.allocations);
   showDialog({
-    eyebrow: "Sustituye todo el inventario local",
     title: "Importar copia",
     submitLabel: "Importar",
     body: `<p>La copia contiene <strong>${quantityLabel(units)}</strong> en ${candidate.models.length} modelos${exportedAt ? ` y fue exportada el ${escapeHtml(formatDate(exportedAt, true))}` : ""}.</p>
@@ -1009,6 +1032,7 @@ app.addEventListener("click", async (event) => {
 
   try {
     if (action === "open-location") location.hash = `#ubicaciones/${encodeURIComponent(button.dataset.id)}`;
+    else if (action === "setup") openSetup();
     else if (action === "add-units") openAddUnits();
     else if (action === "move") openMove(allocation);
     else if (action === "change-usage") openUsage(allocation);
@@ -1057,15 +1081,19 @@ dialogForm.addEventListener("submit", async (event) => {
   try {
     await dialogAction?.(new FormData(dialogForm));
     const returnFocus = dialogReturnFocus;
+    const afterSubmit = dialogAfterSubmit;
+    if (afterSubmit) dialog.addEventListener("close", afterSubmit, { once: true });
     dialog.close("confirm");
     if (deferRenderUntilDialogCloses) {
       deferRenderUntilDialogCloses = false;
       render();
     }
-    setTimeout(() => {
-      if (returnFocus?.isConnected) returnFocus.focus();
-      else document.querySelector("#contenido").focus();
-    }, 0);
+    if (!afterSubmit) {
+      setTimeout(() => {
+        if (returnFocus?.isConnected) returnFocus.focus();
+        else document.querySelector("#contenido").focus();
+      }, 0);
+    }
   } catch (error) {
     dialogError.textContent = error.message || "No se pudo guardar el cambio";
     dialogError.hidden = false;
@@ -1080,6 +1108,7 @@ dialog.addEventListener("click", (event) => {
 
 dialog.addEventListener("close", () => {
   dialogAction = null;
+  dialogAfterSubmit = null;
   dialogReturnFocus = null;
 });
 
