@@ -559,6 +559,9 @@ export function reclassifyUnits(state, spec) {
       : itemById(draft.allocations, spec.allocationId, "Reparto");
     const sourceModel = itemById(draft.models, sourceAllocation.modelId, "Modelo");
     const { model, created } = resolveModel(draft, spec, sourceModel);
+    if (model.id === sourceModel.id) {
+      throw new Error("Elige otro tipo, marca o color/estilo para reclasificar");
+    }
     const target = spec.tripEntryId
       ? transferReserved(draft, spec.tripEntryId, spec.quantity, { modelId: model.id })
       : transferAvailable(draft, spec.allocationId, spec.quantity, { modelId: model.id });

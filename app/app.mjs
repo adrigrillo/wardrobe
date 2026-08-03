@@ -815,14 +815,12 @@ function openReclassify({ allocation = null, entry = null }) {
   showDialog({
     title: "Reclasificar prendas",
     submitLabel: "Reclasificar",
-    body: `${allocationContext(sourceAllocation, entry)}<p class="muted small">Separa las unidades seleccionadas en otro modelo. Si la combinación ya existe, se sumarán allí.</p>
+    body: `${allocationContext(sourceAllocation, entry)}<p class="muted small">Separa las unidades seleccionadas en otro modelo. Si la combinación ya existe, se sumarán allí. Para cambiar temporada o notas del modelo actual, usa “Detalles”.</p>
       <div class="form-grid">
         ${quantityField(max, max)}
         <label>Tipo<select name="typeId" required>${options(wardrobe.types, model.typeId)}</select></label>
         <label>Marca<select name="brandId" required>${options(wardrobe.brands, model.brandId)}</select></label>
         <label class="field-full">Color o estilo<input name="colorStyle" value="${escapeHtml(model.colorStyle)}" maxlength="120" required /></label>
-        <label>Temporada<select name="season">${enumOptions(SEASON_LABEL, model.season)}</select></label>
-        <label class="field-full">Notas<textarea name="notes" maxlength="500">${escapeHtml(model.notes)}</textarea></label>
       </div>`,
     action: (data) =>
       mutate(
@@ -833,8 +831,6 @@ function openReclassify({ allocation = null, entry = null }) {
             typeId: data.get("typeId"),
             brandId: data.get("brandId"),
             colorStyle: data.get("colorStyle"),
-            season: data.get("season"),
-            notes: data.get("notes"),
           }),
         "Prendas reclasificadas",
       ),

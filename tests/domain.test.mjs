@@ -94,6 +94,34 @@ test("suma identidades equivalentes y reclasifica sin crear duplicados", () => {
   assert.equal(validateWardrobe(state), state);
 });
 
+test("rechaza reclasificar hacia el mismo modelo sin tocar el estado", () => {
+  const state = createWardrobe();
+  const base = ids(state);
+  const { allocationId } = addUnits(state, {
+    ...base,
+    colorStyle: "Azules",
+    season: SEASON.SUMMER,
+    notes: "Antes",
+    quantity: 2,
+  });
+  const before = structuredClone(state);
+
+  assert.throws(
+    () =>
+      reclassifyUnits(state, {
+        allocationId,
+        quantity: 1,
+        typeId: base.typeId,
+        brandId: base.brandId,
+        colorStyle: "  AZULES ",
+        season: SEASON.WINTER,
+        notes: "Después",
+      }),
+    /Elige otro tipo, marca o color\/estilo/,
+  );
+  assert.deepEqual(state, before);
+});
+
 test("mantiene ubicación base mientras dos unidades están de viaje", () => {
   const state = createWardrobe();
   const base = ids(state);

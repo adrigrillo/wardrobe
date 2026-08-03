@@ -94,6 +94,12 @@ test("los cambios de reparto exigen un valor distinto", () => {
   assert.match(status, /Selecciona otro estado/);
 });
 
+test("reclasificar separa la identidad de los detalles del modelo", () => {
+  const reclassify = functionSource("openReclassify");
+  assert.match(reclassify, /usa “Detalles”/);
+  assert.doesNotMatch(reclassify, /name="(?:season|notes)"/);
+});
+
 test("el alta inicial prepara el armario y continúa con la prenda", () => {
   assert.match(functionSource("openAddUnits"), /if \(!setupReady\(\)\) {\s*openSetup\(\);\s*return;/);
   const setup = functionSource("openSetup");
