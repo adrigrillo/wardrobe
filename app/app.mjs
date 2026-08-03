@@ -38,6 +38,7 @@ const importInput = document.querySelector("#import-file");
 const installButton = document.querySelector("#install-button");
 const storageStatus = document.querySelector("#storage-status");
 const toastElement = document.querySelector("#toast");
+const wideLayout = window.matchMedia("(min-width: 761px)");
 document.documentElement.dataset.appState = "loading";
 
 const STATUS_LABEL = {
@@ -125,7 +126,7 @@ function total(items, selector = (item) => item.quantity) {
 }
 
 function formatDate(value, withTime = false) {
-  if (!value) return "—";
+  if (!value) return "Sin fecha";
   return new Intl.DateTimeFormat("es-ES", {
     dateStyle: "medium",
     ...(withTime ? { timeStyle: "short" } : {}),
@@ -187,15 +188,19 @@ function setCurrentNavigation(section) {
   }
 }
 
-function pageHeading(eyebrow, title, description, action = "") {
+function pageHeading(title, description, action = "") {
   return `<header class="page-heading">
-    <div><p class="eyebrow">${escapeHtml(eyebrow)}</p><h1>${escapeHtml(title)}</h1><p>${escapeHtml(description)}</p></div>
+    <div><h1>${escapeHtml(title)}</h1><p>${escapeHtml(description)}</p></div>
     ${action}
   </header>`;
 }
 
 function quantityLabel(quantity) {
   return `${quantity} ${quantity === 1 ? "unidad" : "unidades"}`;
+}
+
+function setupReady() {
+  return wardrobe.locations.some((item) => item.active) && wardrobe.usages.some((item) => item.active);
 }
 
 function availableFor(allocation) {
@@ -217,6 +222,20 @@ function changeableFor(allocation) {
 }
 
 function renderLocations() {
+  if (!setupReady()) {
+    return `${pageHeading(
+      "¿Dónde está cada cosa?",
+      "Configura el armario o recupera una copia para empezar a localizar tus prendas.",
+    )}
+    <section class="empty-state panel">
+      <h2>Prepara tu armario</h2>
+      <p>Importa una copia existente o crea al menos una ubicación y un uso.</p>
+      <div class="empty-actions">
+        <button class="button primary" type="button" data-action="import">Importar copia</button>
+        <a class="button subtle" href="#ajustes">Configurar armario</a>
+      </div>
+    </section>`;
+  }
   const active = activeTrip();
   const onTrip = total(tripEntries(active));
   const available = total(
@@ -256,10 +275,8 @@ function renderLocations() {
     .join("");
 
   return `${pageHeading(
-    "Vista general",
     "¿Dónde está cada cosa?",
     "Las prendas de viaje siguen perteneciendo a su ubicación base, pero no cuentan como disponibles allí.",
-    `<button class="button primary" type="button" data-action="add-units">+ Añadir prendas</button>`,
   )}
     <section class="stats-grid" aria-label="Resumen del armario">
       <article class="stat"><strong>${available}</strong><span>disponibles</span></article>
@@ -275,6 +292,14 @@ function allocationHtml(allocation, { tripActive = Boolean(activeTrip()) } = {})
   const available = availableFor(allocation);
   const reserved = reservedFor(allocation);
   const changeable = changeableFor(allocation);
+  const managementActions = available
+    ? `<button class="button subtle small" type="button" data-action="move" data-id="${allocation.id}">Mover</button>
+      <button class="button subtle small" type="button" data-action="change-usage" data-id="${allocation.id}">Cambiar uso</button>
+      <button class="button subtle small" type="button" data-action="change-status" data-id="${allocation.id}">Estado</button>
+      <button class="button subtle small" type="button" data-action="reclassify" data-id="${allocation.id}">Reclasificar</button>`
+    : allocation.status === STATUS.RETIRED && changeable
+      ? `<button class="button subtle small" type="button" data-action="change-status" data-id="${allocation.id}">Corregir estado</button>`
+      : "";
   return `<div class="allocation">
     <div class="allocation-heading">
       <strong>${quantityLabel(allocation.quantity)}</strong>
@@ -282,14 +307,8 @@ function allocationHtml(allocation, { tripActive = Boolean(activeTrip()) } = {})
     </div>
     <p>${escapeHtml(catalogName("locations", allocation.locationId))} · ${escapeHtml(catalogName("usages", allocation.usageId))}</p>
     ${reserved ? `<p><span class="badge trip">${reserved} en viaje</span> ${available} disponibles</p>` : ""}
-    <div class="allocation-actions">
-      ${available ? `<button class="button subtle small" type="button" data-action="move" data-id="${allocation.id}">Mover</button>
-        <button class="button subtle small" type="button" data-action="change-usage" data-id="${allocation.id}">Cambiar uso</button>
-        <button class="button subtle small" type="button" data-action="change-status" data-id="${allocation.id}">Estado</button>
-        <button class="button subtle small" type="button" data-action="reclassify" data-id="${allocation.id}">Reclasificar</button>` : ""}
-      ${allocation.status === STATUS.RETIRED && changeable ? `<button class="button subtle small" type="button" data-action="change-status" data-id="${allocation.id}">Corregir estado</button>` : ""}
-      ${tripActive && available && allocation.status !== STATUS.RETIRED ? `<button class="button primary small" type="button" data-action="reserve" data-id="${allocation.id}">Al viaje</button>` : ""}
-    </div>
+    ${tripActive && available && allocation.status !== STATUS.RETIRED ? `<div class="allocation-actions"><button class="button primary small" type="button" data-action="reserve" data-id="${allocation.id}">Al viaje</button></div>` : ""}
+    ${managementActions ? `<details class="allocation-controls"><summary>Gestionar</summary><div class="allocation-actions">${managementActions}</div></details>` : ""}
   </div>`;
 }
 
@@ -319,7 +338,7 @@ function renderModelCard(model, { locationId = "", allocationFilter = null } = {
     </div>
     <footer>
       <button class="button subtle small" type="button" data-action="edit-model" data-id="${model.id}">Detalles</button>
-      <button class="button danger small" type="button" data-action="delete-model" data-id="${model.id}">Eliminar error</button>
+      <details class="model-controls"><summary>Más acciones</summary><div class="allocation-actions"><button class="button danger small" type="button" data-action="delete-model" data-id="${model.id}">Eliminar error</button></div></details>
     </footer>
   </article>`;
 }
@@ -337,22 +356,25 @@ function renderLocationDetail(locationId) {
   const modelIds = new Set(allocations.map((item) => item.modelId));
   const models = wardrobe.models.filter((model) => modelIds.has(model.id));
   const available = total(
-    allocations.filter((item) => item.status !== STATUS.RETIRED),
+    allAllocations.filter((item) => item.status !== STATUS.RETIRED),
     (allocation) => availableFor(allocation),
   );
+  const filtersOpen = filterOptionsOpen(Object.values(locationFilters).some(Boolean));
   return `${pageHeading(
-    "Ubicación base",
     locationItem.name,
     `${quantityLabel(available)} disponibles ahora. Las reservas de viaje se muestran dentro de cada reparto.`,
     `<a class="button subtle" href="#ubicaciones">← Todas las ubicaciones</a>`,
   )}
   <section class="panel" aria-label="Filtrar prendas de esta ubicación">
     <div class="section-heading"><h2>Filtrar prendas</h2><button class="button subtle small" type="button" data-action="clear-location-filters">Limpiar filtros</button></div>
-    <div class="form-grid">
-      ${filterSelect("Uso", "usageId", `<option value="">Todos</option>${options(wardrobe.usages.filter((item) => usageIds.has(item.id)), locationFilters.usageId, true)}`, "location-filter")}
-      ${filterSelect("Estado", "status", enumOptions(STATUS_LABEL, locationFilters.status, "Todos"), "location-filter")}
-      ${filterSelect("Temporada", "season", enumOptions(SEASON_LABEL, locationFilters.season, "Todas"), "location-filter")}
-    </div>
+    <details class="filter-options"${filtersOpen}>
+      <summary>Uso, estado y temporada</summary>
+      <div class="form-grid filter-options-body">
+        ${filterSelect("Uso", "usageId", `<option value="">Todos</option>${options(wardrobe.usages.filter((item) => usageIds.has(item.id)), locationFilters.usageId, true)}`, "location-filter")}
+        ${filterSelect("Estado", "status", enumOptions(STATUS_LABEL, locationFilters.status, "Todos"), "location-filter")}
+        ${filterSelect("Temporada", "season", enumOptions(SEASON_LABEL, locationFilters.season, "Todas"), "location-filter")}
+      </div>
+    </details>
   </section>
   <p class="muted small" aria-live="polite" aria-atomic="true">${models.length} ${models.length === 1 ? "modelo" : "modelos"} · ${quantityLabel(total(allocations))}</p>
   <section class="model-grid">${
@@ -363,6 +385,10 @@ function renderLocationDetail(locationId) {
 
 function filterSelect(label, name, content, scope = "filter") {
   return `<label>${escapeHtml(label)}<select data-${scope}="${name}">${content}</select></label>`;
+}
+
+function filterOptionsOpen(hasActiveFilters) {
+  return hasActiveFilters || wideLayout.matches ? " open" : "";
 }
 
 function matchingModels() {
@@ -399,25 +425,27 @@ function modelResultsHtml() {
 }
 
 function renderGarments() {
+  const filtersOpen = filterOptionsOpen([filters.type, filters.brand, filters.location, filters.usage, filters.status, filters.season].some(Boolean));
   return `${pageHeading(
-    "Catálogo",
     "Tus prendas",
     "El color o estilo es el dato principal; junto al tipo y la marca forma una identidad única.",
-    `<button class="button primary" type="button" data-action="add-units">+ Añadir prendas</button>`,
   )}
   <section class="panel" aria-label="Buscar y filtrar prendas">
     <div class="toolbar">
       <label class="search"><span class="skip-link">Buscar</span><input id="garment-search" type="search" value="${escapeHtml(filters.search)}" placeholder="Buscar por color, estilo, tipo o marca…" autocomplete="off" /></label>
       <button class="button subtle" type="button" data-action="clear-filters">Limpiar filtros</button>
     </div>
-    <div class="form-grid">
-      ${filterSelect("Tipo", "type", `<option value="">Todos</option>${options(wardrobe.types, filters.type, true)}`)}
-      ${filterSelect("Marca", "brand", `<option value="">Todas</option>${options(wardrobe.brands, filters.brand, true)}`)}
-      ${filterSelect("Ubicación", "location", `<option value="">Todas</option>${options(wardrobe.locations, filters.location, true)}`)}
-      ${filterSelect("Uso", "usage", `<option value="">Todos</option>${options(wardrobe.usages, filters.usage, true)}`)}
-      ${filterSelect("Estado", "status", enumOptions(STATUS_LABEL, filters.status, "Todos"))}
-      ${filterSelect("Temporada", "season", enumOptions(SEASON_LABEL, filters.season, "Todas"))}
-    </div>
+    <details class="filter-options"${filtersOpen}>
+      <summary>Más filtros</summary>
+      <div class="form-grid filter-options-body">
+        ${filterSelect("Tipo", "type", `<option value="">Todos</option>${options(wardrobe.types, filters.type, true)}`)}
+        ${filterSelect("Marca", "brand", `<option value="">Todas</option>${options(wardrobe.brands, filters.brand, true)}`)}
+        ${filterSelect("Ubicación", "location", `<option value="">Todas</option>${options(wardrobe.locations, filters.location, true)}`)}
+        ${filterSelect("Uso", "usage", `<option value="">Todos</option>${options(wardrobe.usages, filters.usage, true)}`)}
+        ${filterSelect("Estado", "status", enumOptions(STATUS_LABEL, filters.status, "Todos"))}
+        ${filterSelect("Temporada", "season", enumOptions(SEASON_LABEL, filters.season, "Todas"))}
+      </div>
+    </details>
   </section>
   <div id="model-results">${modelResultsHtml()}</div>`;
 }
@@ -446,13 +474,14 @@ function tripEntryHtml(entry) {
 
 function travelCandidatesHtml(search = "") {
   const needle = normalizeSearch(search);
+  if (!needle) return `<p class="empty-state">Escribe para buscar prendas disponibles.</p>`;
   const candidates = wardrobe.allocations
     .filter((allocation) => allocation.status !== STATUS.RETIRED && availableFor(allocation) > 0)
     .filter((allocation) => {
       const model = modelById(allocation.modelId);
       const names = modelNames(model);
       const value = `${names.style} ${names.type} ${names.brand} ${catalogName("locations", allocation.locationId)} ${catalogName("usages", allocation.usageId)}`;
-      return !needle || normalizeSearch(value).includes(needle);
+      return normalizeSearch(value).includes(needle);
     })
     .sort((left, right) => modelById(left.modelId).colorStyle.localeCompare(modelById(right.modelId).colorStyle, "es"));
   return candidates.length
@@ -464,7 +493,7 @@ function travelCandidatesHtml(search = "") {
               <div><strong>${escapeHtml(names.style)}</strong><p>${escapeHtml(names.type)} · ${escapeHtml(names.brand)}</p></div>
               <span class="badge good">${availableFor(allocation)} disponibles</span>
             </div>
-            <p>${escapeHtml(catalogName("locations", allocation.locationId))} · ${escapeHtml(catalogName("usages", allocation.usageId))} · ${escapeHtml(STATUS_LABEL[allocation.status])}</p>
+            <p>${escapeHtml(catalogName("locations", allocation.locationId))} · ${escapeHtml(catalogName("usages", allocation.usageId))}, ${escapeHtml(STATUS_LABEL[allocation.status])}</p>
             <div class="allocation-actions"><button class="button primary small" type="button" data-action="reserve" data-id="${allocation.id}">Añadir al viaje</button></div>
           </article>`;
         })
@@ -479,7 +508,6 @@ function renderTrip() {
     .sort((a, b) => b.finishedAt.localeCompare(a.finishedAt));
   if (!trip) {
     return `${pageHeading(
-      "Asignación temporal",
       "Viajes",
       "Solo puede haber uno activo. Las prendas conservan su ubicación base y vuelven a estar disponibles al finalizarlo.",
       `<button class="button primary" type="button" data-action="start-trip">Iniciar un viaje</button>`,
@@ -492,13 +520,12 @@ function renderTrip() {
 
   const entries = tripEntries(trip);
   return `${pageHeading(
-    "Viaje activo",
     trip.name,
     trip.destination ? `Destino: ${trip.destination}` : "Sin destino indicado.",
   )}
   <section class="trip-hero">
     <div class="trip-heading">
-      <div><p class="eyebrow">Desde ${escapeHtml(formatDate(trip.startedAt))}</p><h2>${total(entries)} prendas en viaje</h2><p class="muted">${trip.notes ? escapeHtml(trip.notes) : "Los cambios de estado o identidad hechos aquí se conservarán al volver."}</p></div>
+      <div><p class="eyebrow">Desde ${escapeHtml(formatDate(trip.startedAt))}</p><h2>${quantityLabel(total(entries))} en viaje</h2><p class="muted">${trip.notes ? escapeHtml(trip.notes) : "Los cambios de estado o identidad hechos aquí se conservarán al volver."}</p></div>
       <button class="button subtle" type="button" data-action="finish-trip">Finalizar viaje</button>
     </div>
   </section>
@@ -519,7 +546,7 @@ function historyHtml(history) {
   return `<ul class="history-list">${history
     .map((trip) => {
       const entries = wardrobe.tripEntries.filter((entry) => entry.tripId === trip.id);
-      return `<li><div class="card-row"><div><strong>${escapeHtml(trip.name)}</strong><div class="muted small">${escapeHtml(trip.destination || "Sin destino")} · ${formatDate(trip.startedAt)}–${formatDate(trip.finishedAt)}</div></div><span class="badge">${total(entries)} prendas</span></div></li>`;
+      return `<li><div class="card-row"><div><strong>${escapeHtml(trip.name)}</strong><div class="muted small">${escapeHtml(trip.destination || "Sin destino")} · ${formatDate(trip.startedAt)} - ${formatDate(trip.finishedAt)}</div></div><span class="badge">${quantityLabel(total(entries))}</span></div></li>`;
     })
     .join("")}</ul>`;
 }
@@ -562,11 +589,13 @@ function reviewIssuesHtml() {
 }
 
 function renderSettings() {
+  const needsSetup = !setupReady();
   return `${pageHeading(
-    "Datos y configuración",
     "Ajustes",
     "El inventario vive únicamente en este navegador. Exporta una copia antes de cambiar de dispositivo.",
   )}
+  ${needsSetup ? `<aside class="notice"><p><strong>Completa la preparación:</strong> crea al menos una ubicación y un uso, o importa una copia de seguridad.</p></aside>
+  <div class="settings-grid">${catalogPanel("locations")}${catalogPanel("usages")}</div>` : ""}
   <section class="panel">
     <div class="section-heading"><h2>Copias de seguridad</h2><span class="badge good">Privadas y locales</span></div>
     <p>GitHub Pages contiene la aplicación, nunca tu inventario. Guarda el JSON exportado en Nextcloud y usa un solo dispositivo como copia autoritativa.</p>
@@ -579,8 +608,7 @@ function renderSettings() {
   </section>
   ${reviewIssuesHtml()}
   <div class="settings-grid">
-    ${catalogPanel("locations")}
-    ${catalogPanel("usages")}
+    ${needsSetup ? "" : `${catalogPanel("locations")}${catalogPanel("usages")}`}
     ${catalogPanel("types")}
     ${catalogPanel("brands")}
   </div>
@@ -611,6 +639,12 @@ function render() {
     app.innerHTML = renderSettings();
     updateStorageEstimate();
   }
+}
+
+function handleRouteChange() {
+  render();
+  window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+  document.querySelector("#contenido").focus({ preventScroll: true });
 }
 
 function showToast(message) {
@@ -649,7 +683,7 @@ function quantityField(max, value = 1) {
 }
 
 function openAddUnits() {
-  if (!wardrobe.locations.some((item) => item.active) || !wardrobe.usages.some((item) => item.active)) {
+  if (!setupReady()) {
     location.hash = "#ajustes";
     showToast("Añade al menos una ubicación y un uso antes de añadir prendas");
     return;
@@ -660,13 +694,13 @@ function openAddUnits() {
     title: "Añadir prendas",
     submitLabel: "Añadir",
     body: `<div class="form-grid">
-      <label>Tipo de prenda<select name="typeId" required>${options(wardrobe.types)}</select><small>Usa el nombre base, por ejemplo “Pantalón”.</small></label>
+      <label>Tipo de prenda<select name="typeId" required><option value="" selected disabled>Selecciona un tipo</option>${options(wardrobe.types)}</select><small>Usa el nombre base, por ejemplo “Pantalón”.</small></label>
       <label>Marca<select name="brandId" required>${options(wardrobe.brands, defaultBrand?.id)}</select></label>
       <label class="field-full">Color o estilo<input name="colorStyle" required maxlength="120" placeholder="Azul marino, corto, de montaña…" /><small>Es el dato principal. Tipo + color/estilo + marca no puede repetirse.</small></label>
       <label>Temporada<select name="season">${enumOptions(SEASON_LABEL, SEASON.UNSPECIFIED)}</select></label>
       ${quantityField(999)}
-      <label>Ubicación base<select name="locationId" required>${options(wardrobe.locations)}</select></label>
-      <label>Uso principal<select name="usageId" required>${options(wardrobe.usages)}</select></label>
+      <label>Ubicación base<select name="locationId" required><option value="" selected disabled>Selecciona una ubicación</option>${options(wardrobe.locations)}</select></label>
+      <label>Uso principal<select name="usageId" required><option value="" selected disabled>Selecciona un uso</option>${options(wardrobe.usages)}</select></label>
       <label>Estado<select name="status">${enumOptions(STATUS_LABEL, STATUS.GOOD)}</select></label>
       <label class="field-full">Notas<textarea name="notes" maxlength="500" placeholder="Opcional"></textarea></label>
     </div>`,
@@ -1050,7 +1084,8 @@ dialog.addEventListener("close", () => {
 });
 
 document.querySelector("#quick-add-button").addEventListener("click", openAddUnits);
-window.addEventListener("hashchange", render);
+window.addEventListener("hashchange", handleRouteChange);
+wideLayout.addEventListener("change", () => wardrobe && render());
 window.addEventListener("beforeinstallprompt", (event) => {
   event.preventDefault();
   deferredInstall = event;
