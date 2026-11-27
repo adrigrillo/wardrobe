@@ -25,6 +25,7 @@ import {
   updateModelDetails,
   validateWardrobe,
 } from "./domain.mjs";
+import { agentPrompt, applyPlan, parsePlan, previewPlan } from "./agent.mjs";
 import {
   initializeState,
   loadState,
@@ -605,6 +606,15 @@ function renderSettings() {
     <p id="backup-warning" class="muted small">${escapeHtml(backupWarning())}</p>
     <p id="storage-estimate" class="muted small">Calculando almacenamiento local…</p>
   </section>
+  <section class="panel">
+    <div class="section-heading"><h2>Asistente de IA</h2></div>
+    <p>Copia el inventario, pégalo en tu asistente y dile qué hacer con tus prendas. Después pega aquí su respuesta para revisarla antes de aplicarla.</p>
+    <div class="allocation-actions">
+      <button class="button primary" type="button" data-action="agent-copy">Copiar inventario para IA</button>
+      <button class="button subtle" type="button" data-action="agent-paste">Pegar acciones</button>
+    </div>
+    <p class="muted small">El texto copiado contiene todo tu inventario: pégalo solo en un asistente de tu confianza.</p>
+  </section>
   ${reviewIssuesHtml()}
   <div class="settings-grid">
     ${needsSetup ? "" : `${catalogPanel("locations")}${catalogPanel("usages")}`}
@@ -939,6 +949,48 @@ function openCatalogRename(catalog, item) {
   });
 }
 
+async function copyForAgent() {
+  const prompt = agentPrompt(wardrobe);
+  try {
+    await navigator.clipboard.writeText(prompt);
+    showToast("Inventario copiado; pégalo en tu asistente");
+  } catch {
+    // El navegador puede denegar el portapapeles: se ofrece el texto para copiarlo a mano.
+    showDialog({
+      title: "Copia el inventario",
+      submitLabel: "Cerrar",
+      body: `<label>Selecciona todo el texto y cópialo<textarea rows="10" readonly>${escapeHtml(prompt)}</textarea></label>`,
+      action: () => {},
+    });
+  }
+}
+
+function openPastePlan() {
+  let plan;
+  let lines;
+  showDialog({
+    title: "Pegar acciones del asistente",
+    submitLabel: "Revisar",
+    body: `<label>Respuesta del asistente<textarea name="plan" required rows="8" autocomplete="off" spellcheck="false"></textarea></label>
+      <p class="muted small">Todavía no se aplica nada: primero verás un resumen.</p>`,
+    action: (data) => {
+      plan = parsePlan(data.get("plan"));
+      lines = previewPlan(wardrobe, plan).lines;
+    },
+    afterSubmit: () =>
+      showDialog({
+        title: "Aplicar acciones",
+        submitLabel: "Aplicar",
+        body: `<p>Se aplicarán todas o ninguna:</p><ol>${lines.map((line) => `<li>${escapeHtml(line)}</li>`).join("")}</ol>`,
+        action: () =>
+          mutate(
+            (state) => applyPlan(state, plan),
+            lines.length === 1 ? "1 acción aplicada" : `${lines.length} acciones aplicadas`,
+          ),
+      }),
+  });
+}
+
 function downloadJson(filename, data) {
   const blob = new Blob([`${JSON.stringify(data, null, 2)}\n`], { type: "application/json" });
   const url = URL.createObjectURL(blob);
@@ -1126,6 +1178,8 @@ app.addEventListener("click", async (event) => {
       );
     } else if (action === "export") exportBackup();
     else if (action === "import") importInput.click();
+    else if (action === "agent-copy") await copyForAgent();
+    else if (action === "agent-paste") openPastePlan();
   } catch (error) {
     showToast(error.message);
   }

@@ -1,10 +1,11 @@
-const CACHE = "wardrobe-v2";
+const CACHE = "wardrobe-v3";
 const APP_SHELL = [
   "./",
   "./index.html",
   "./styles.css",
   "./app.mjs",
   "./domain.mjs",
+  "./agent.mjs",
   "./storage.mjs",
   "./manifest.webmanifest",
   "./icon.svg",

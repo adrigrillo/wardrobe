@@ -23,6 +23,23 @@ Durante un viaje las unidades dejan de estar disponibles en su ubicación base, 
 
 El vocabulario completo está en [CONTEXT.md](CONTEXT.md).
 
+## Uso con asistentes de IA
+
+Las dos vías comparten la misma lista cerrada de acciones (`app/agent.mjs`): mover, cambiar uso o estado, reclasificar, añadir unidades y gestionar el viaje. Un plan se aplica entero o no se aplica, y un asistente no puede eliminar modelos ni tocar los catálogos.
+
+**Desde la app (móvil u ordenador).** En **Ajustes → Asistente de IA**, pulsa **Copiar inventario para IA**, pégalo en tu asistente y dile qué hacer con tus prendas. Copia su respuesta, pulsa **Pegar acciones**, revisa el resumen y aplica. El texto copiado contiene todo el inventario: pégalo solo en un asistente de tu confianza.
+
+**Desde el ordenador, con un agente de terminal.** Exporta una copia JSON y deja que el agente trabaje sobre ella:
+
+```bash
+node tools/wardrobe.mjs backups/copia.json find camiseta azul nike
+node tools/wardrobe.mjs backups/copia.json show
+node tools/wardrobe.mjs backups/copia.json apply plan.json
+node tools/wardrobe.mjs backups/copia.json apply plan.json --write
+```
+
+`apply` solo simula; `--write` sobrescribe la copia, que después hay que importar en Ajustes. El plan es `{"actions": [{"action": "moveUnits", "allocationId": "…", "quantity": 1, "locationId": "…"}]}`; `show` lista los ids de catálogos y repartos.
+
 ## Desarrollo local
 
 No hay dependencias que instalar ni proceso de compilación:
