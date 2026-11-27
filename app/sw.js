@@ -1,4 +1,4 @@
-const CACHE = "wardrobe-v1";
+const CACHE = "wardrobe-v2";
 const APP_SHELL = [
   "./",
   "./index.html",

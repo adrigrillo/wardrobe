@@ -62,6 +62,14 @@ function cleanText(value, label, allowEmpty = false) {
   return cleaned;
 }
 
+export function normalizeSearch(value) {
+  return String(value ?? "")
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLocaleLowerCase("es")
+    .trim();
+}
+
 function cleanLocationIcon(value = "") {
   const icon = cleanText(value ?? "", "Icono", true);
   if (icon.length > LOCATION_ICON_MAX_LENGTH) {
@@ -128,6 +136,7 @@ function assertUniqueIds(items, label) {
     if (!item || typeof item !== "object" || typeof item.id !== "string" || !item.id) {
       throw new Error(`${label}: id inválido`);
     }
+    if (!/^[\w-]+$/.test(item.id)) throw new Error(`${label}: id inválido`);
     if (ids.has(item.id)) throw new Error(`${label}: id duplicado`);
     ids.add(item.id);
   }
@@ -691,4 +700,72 @@ export function deleteModel(state, modelId) {
     draft.reviewIssues = draft.reviewIssues.filter((issue) => issue.modelId !== model.id);
     draft.models.splice(draft.models.indexOf(model), 1);
   });
+}
+
+export function updateModelDetails(state, { modelId, season, notes }) {
+  return mutate(state, (draft) => {
+    const model = itemById(draft.models, modelId, "Modelo");
+    if (!SEASONS.has(season)) throw new Error("Temporada inválida");
+    model.season = season;
+    model.notes = cleanText(notes, "Notas", true);
+    return model.id;
+  });
+}
+
+export function setIssueResolved(state, { issueId, resolved }) {
+  if (typeof resolved !== "boolean") throw new Error("resolved debe ser booleano");
+  return mutate(state, (draft) => {
+    const issue = itemById(draft.reviewIssues, issueId, "Incidencia");
+    issue.resolved = resolved;
+    return issue.id;
+  });
+}
+
+export function matchesAllocationFilters(allocation, filters) {
+  return (
+    (!filters.location || allocation.locationId === filters.location) &&
+    (!filters.usage || allocation.usageId === filters.usage) &&
+    (!filters.status || allocation.status === filters.status)
+  );
+}
+
+function nameOf(items, id) {
+  return items.find((item) => item.id === id)?.name ?? "";
+}
+
+export function matchingModels(state, filters) {
+  const search = normalizeSearch(filters.search);
+  return state.models
+    .filter((model) => {
+      const haystack = normalizeSearch(
+        `${model.colorStyle} ${nameOf(state.types, model.typeId)} ${nameOf(state.brands, model.brandId)} ${model.notes}`,
+      );
+      if (search && !haystack.includes(search)) return false;
+      if (filters.type && model.typeId !== filters.type) return false;
+      if (filters.brand && model.brandId !== filters.brand) return false;
+      if (filters.season && model.season !== filters.season) return false;
+      return state.allocations.some(
+        (allocation) =>
+          allocation.modelId === model.id && matchesAllocationFilters(allocation, filters),
+      );
+    })
+    .sort((a, b) => a.colorStyle.localeCompare(b.colorStyle, "es", { sensitivity: "base" }));
+}
+
+export function tripCandidates(state, search) {
+  const needle = normalizeSearch(search);
+  if (!needle) return [];
+  return state.allocations
+    .filter((allocation) => allocation.status !== STATUS.RETIRED && availableQuantity(state, allocation.id) > 0)
+    .filter((allocation) => {
+      const model = itemById(state.models, allocation.modelId, "Modelo");
+      const value = `${model.colorStyle} ${nameOf(state.types, model.typeId)} ${nameOf(state.brands, model.brandId)} ${nameOf(state.locations, allocation.locationId)} ${nameOf(state.usages, allocation.usageId)}`;
+      return normalizeSearch(value).includes(needle);
+    })
+    .sort((left, right) =>
+      itemById(state.models, left.modelId, "Modelo").colorStyle.localeCompare(
+        itemById(state.models, right.modelId, "Modelo").colorStyle,
+        "es",
+      ),
+    );
 }

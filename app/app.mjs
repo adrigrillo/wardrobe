@@ -10,13 +10,19 @@ import {
   deleteModel,
   filterLocationAllocations,
   finishTrip,
+  matchesAllocationFilters,
+  matchingModels,
   moveUnits,
+  normalizeSearch,
   reclassifyUnits,
   removeFromTrip,
   renameCatalogItem,
   reserveForTrip,
   setCatalogItemActive,
+  setIssueResolved,
   startTrip,
+  tripCandidates,
+  updateModelDetails,
   validateWardrobe,
 } from "./domain.mjs";
 import {
@@ -74,20 +80,15 @@ let dialogReturnFocus = null;
 const filters = { search: "", type: "", brand: "", location: "", usage: "", status: "", season: "" };
 const locationFilters = { usageId: "", status: "", season: "" };
 let filteredLocationId = "";
+let tripSearch = "";
+let storagePersistent = false;
+const LAST_EXPORT_KEY = "wardrobe-last-export-revision";
 
 function escapeHtml(value) {
   return String(value ?? "").replace(
     /[&<>"]/g,
     (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[character],
   );
-}
-
-function normalizeSearch(value) {
-  return String(value ?? "")
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .toLocaleLowerCase("es")
-    .trim();
 }
 
 function byName(left, right) {
@@ -144,13 +145,7 @@ function typeIcon(typeName) {
 }
 
 function locationIcon(location) {
-  if (location.icon) return location.icon;
-  const normalized = normalizeSearch(location.name);
-  if (normalized.includes("alcorcon")) return "🏙️";
-  if (normalized.includes("pueblo")) return "🏡";
-  if (normalized.includes("coruna")) return "🌊";
-  if (normalized.includes("ubicar")) return "❔";
-  return "📍";
+  return location.icon || "📍";
 }
 
 function locationIconField(value = "", fallback = "📍") {
@@ -184,7 +179,11 @@ function enumOptions(labels, selected = "", anyLabel = "") {
 function route() {
   const raw = location.hash.replace(/^#/, "") || "ubicaciones";
   const [section, detail] = raw.split("/");
-  return { section, detail: detail ? decodeURIComponent(detail) : "" };
+  try {
+    return { section, detail: detail ? decodeURIComponent(detail) : "" };
+  } catch {
+    return { section, detail: "" };
+  }
 }
 
 function setCurrentNavigation(section) {
@@ -378,10 +377,6 @@ function renderLocationDetail(locationId) {
   if (locationFilters.usageId && !usageIds.has(locationFilters.usageId)) {
     locationFilters.usageId = "";
   }
-  const allocations = filterLocationAllocations(wardrobe, { locationId, ...locationFilters });
-  const allocationIds = new Set(allocations.map((item) => item.id));
-  const modelIds = new Set(allocations.map((item) => item.modelId));
-  const models = wardrobe.models.filter((model) => modelIds.has(model.id));
   const available = total(
     allAllocations.filter((item) => item.status !== STATUS.RETIRED),
     (allocation) => availableFor(allocation),
@@ -403,10 +398,19 @@ function renderLocationDetail(locationId) {
       </div>
     </details>
   </section>
-  <p class="muted small" aria-live="polite" aria-atomic="true">${models.length} ${models.length === 1 ? "modelo" : "modelos"} · ${quantityLabel(total(allocations))}</p>
+  <div id="location-results">${locationResultsHtml(locationId)}</div>`;
+}
+
+function locationResultsHtml(locationId) {
+  const hasAny = wardrobe.allocations.some((item) => item.locationId === locationId);
+  const allocations = filterLocationAllocations(wardrobe, { locationId, ...locationFilters });
+  const allocationIds = new Set(allocations.map((item) => item.id));
+  const modelIds = new Set(allocations.map((item) => item.modelId));
+  const models = wardrobe.models.filter((model) => modelIds.has(model.id));
+  return `<p class="muted small" aria-live="polite" aria-atomic="true">${models.length} ${models.length === 1 ? "modelo" : "modelos"} · ${quantityLabel(total(allocations))}</p>
   <section class="model-grid">${
     models.sort((a, b) => a.colorStyle.localeCompare(b.colorStyle, "es")).map((model) => renderModelCard(model, { locationId, allocationFilter: (allocation) => allocationIds.has(allocation.id) })).join("") ||
-    `<p class="empty-state">${allAllocations.length ? "No hay prendas que coincidan con los filtros." : "Todavía no hay prendas en esta ubicación."}</p>`
+    `<p class="empty-state">${hasAny ? "No hay prendas que coincidan con los filtros." : "Todavía no hay prendas en esta ubicación."}</p>`
   }</section>`;
 }
 
@@ -418,35 +422,11 @@ function filterOptionsOpen(hasActiveFilters) {
   return hasActiveFilters || wideLayout.matches ? " open" : "";
 }
 
-function matchingModels() {
-  const search = normalizeSearch(filters.search);
-  return wardrobe.models
-    .filter((model) => {
-      const names = modelNames(model);
-      const haystack = normalizeSearch(`${names.style} ${names.type} ${names.brand} ${model.notes}`);
-      if (search && !haystack.includes(search)) return false;
-      if (filters.type && model.typeId !== filters.type) return false;
-      if (filters.brand && model.brandId !== filters.brand) return false;
-      if (filters.season && model.season !== filters.season) return false;
-      const allocations = wardrobe.allocations.filter((item) => item.modelId === model.id);
-      return allocations.some(matchesAllocationFilters);
-    })
-    .sort((a, b) => a.colorStyle.localeCompare(b.colorStyle, "es", { sensitivity: "base" }));
-}
-
-function matchesAllocationFilters(item) {
-  return (
-    (!filters.location || item.locationId === filters.location) &&
-    (!filters.usage || item.usageId === filters.usage) &&
-    (!filters.status || item.status === filters.status)
-  );
-}
-
 function modelResultsHtml() {
-  const models = matchingModels();
+  const models = matchingModels(wardrobe, filters);
   return `<p class="muted small" aria-live="polite" aria-atomic="true">${models.length} ${models.length === 1 ? "modelo" : "modelos"}</p>
     <section class="model-grid">${
-      models.map((model) => renderModelCard(model, { allocationFilter: matchesAllocationFilters })).join("") ||
+      models.map((model) => renderModelCard(model, { allocationFilter: (allocation) => matchesAllocationFilters(allocation, filters) })).join("") ||
       `<p class="empty-state">No hay prendas que coincidan con los filtros.</p>`
     }</section>`;
 }
@@ -500,17 +480,8 @@ function tripEntryHtml(entry) {
 }
 
 function travelCandidatesHtml(search = "") {
-  const needle = normalizeSearch(search);
-  if (!needle) return `<p class="empty-state">Escribe para buscar prendas disponibles.</p>`;
-  const candidates = wardrobe.allocations
-    .filter((allocation) => allocation.status !== STATUS.RETIRED && availableFor(allocation) > 0)
-    .filter((allocation) => {
-      const model = modelById(allocation.modelId);
-      const names = modelNames(model);
-      const value = `${names.style} ${names.type} ${names.brand} ${catalogName("locations", allocation.locationId)} ${catalogName("usages", allocation.usageId)}`;
-      return normalizeSearch(value).includes(needle);
-    })
-    .sort((left, right) => modelById(left.modelId).colorStyle.localeCompare(modelById(right.modelId).colorStyle, "es"));
+  if (!normalizeSearch(search)) return `<p class="empty-state">Escribe para buscar prendas disponibles.</p>`;
+  const candidates = tripCandidates(wardrobe, search);
   return candidates.length
     ? candidates
         .map((allocation) => {
@@ -562,8 +533,8 @@ function renderTrip() {
   </section>
   <section>
     <div class="section-heading"><h2>Añadir prendas</h2></div>
-    <label class="search"><span class="skip-link">Buscar prendas disponibles</span><input id="trip-search" type="search" placeholder="Buscar para el viaje…" autocomplete="off" /></label>
-    <div id="trip-candidates" class="allocation-list">${travelCandidatesHtml()}</div>
+    <label class="search"><span class="skip-link">Buscar prendas disponibles</span><input id="trip-search" type="search" value="${escapeHtml(tripSearch)}" placeholder="Buscar para el viaje…" autocomplete="off" /></label>
+    <div id="trip-candidates" class="allocation-list">${travelCandidatesHtml(tripSearch)}</div>
   </section>
   ${history.length ? `<section class="panel"><h2>Historial anterior</h2>${historyHtml(history)}</section>` : ""}`;
 }
@@ -631,6 +602,7 @@ function renderSettings() {
       <button class="button subtle" type="button" data-action="import">Importar JSON</button>
     </div>
     <p class="muted small">Revisión ${wardrobe.revision} · Actualizado ${escapeHtml(formatDate(wardrobe.updatedAt, true))}</p>
+    <p id="backup-warning" class="muted small">${escapeHtml(backupWarning())}</p>
     <p id="storage-estimate" class="muted small">Calculando almacenamiento local…</p>
   </section>
   ${reviewIssuesHtml()}
@@ -638,8 +610,7 @@ function renderSettings() {
     ${needsSetup ? "" : `${catalogPanel("locations")}${catalogPanel("usages")}`}
     ${catalogPanel("types")}
     ${catalogPanel("brands")}
-  </div>
-  <aside class="notice"><p><strong>Importación inicial del Excel:</strong> se genera fuera del navegador con <code>python scripts/import_inventory.py data/Inventario.xlsx inventario.json</code> y después se importa aquí.</p></aside>`;
+  </div>`;
 }
 
 function render() {
@@ -666,6 +637,7 @@ function render() {
     app.innerHTML = renderSettings();
     updateStorageEstimate();
   }
+  updateStorageStatus();
 }
 
 function handleRouteChange() {
@@ -902,7 +874,10 @@ function openFinishTrip() {
     title: `Finalizar ${trip.name}`,
     submitLabel: "Finalizar",
     body: `<p>Las ${quantityLabel(total(tripEntries(trip)))} dejarán de estar asignadas al viaje. Las que no estén retiradas volverán a estar disponibles en sus ubicaciones base; todos los cambios se conservarán.</p>`,
-    action: () => mutate((state) => finishTrip(state), "Viaje finalizado"),
+    action: async () => {
+      await mutate((state) => finishTrip(state), "Viaje finalizado");
+      tripSearch = "";
+    },
   });
 }
 
@@ -915,12 +890,10 @@ function openEditModel(model) {
     </div>
     <p class="muted small">Para cambiar tipo, marca o color/estilo utiliza “Reclasificar” en el reparto correspondiente.</p>`,
     action: (data) =>
-      mutate((state) => {
-        const current = findById(state.models, model.id);
-        current.season = data.get("season");
-        current.notes = String(data.get("notes")).trim();
-        validateWardrobe(state);
-      }, "Detalles actualizados"),
+      mutate(
+        (state) => updateModelDetails(state, { modelId: model.id, season: data.get("season"), notes: data.get("notes") }),
+        "Detalles actualizados",
+      ),
   });
 }
 
@@ -966,34 +939,92 @@ function openCatalogRename(catalog, item) {
   });
 }
 
-function exportBackup() {
-  const documentData = {
-    format: "WardrobeBackupV1",
-    exportedAt: new Date().toISOString(),
-    state: wardrobe,
-  };
-  const blob = new Blob([`${JSON.stringify(documentData, null, 2)}\n`], { type: "application/json" });
+function downloadJson(filename, data) {
+  const blob = new Blob([`${JSON.stringify(data, null, 2)}\n`], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = `wardrobe-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  link.download = filename;
   link.click();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function lastExportedRevision() {
+  try {
+    const value = localStorage.getItem(LAST_EXPORT_KEY);
+    return value === null ? null : Number(value);
+  } catch {
+    return null;
+  }
+}
+
+function markExported() {
+  try {
+    localStorage.setItem(LAST_EXPORT_KEY, String(wardrobe.revision));
+  } catch {
+    // Sin localStorage el aviso de cambios pendientes simplemente no se actualiza.
+  }
+  updateStorageStatus();
+}
+
+function pendingText() {
+  const lastExported = lastExportedRevision();
+  if (lastExported === null) return wardrobe.revision > 0 ? "Sin copia exportada" : "";
+  const pending = wardrobe.revision - lastExported;
+  if (pending <= 0) return "";
+  return `${pending} ${pending === 1 ? "cambio" : "cambios"} sin copia`;
+}
+
+function backupWarning() {
+  return [
+    storagePersistent ? "" : "El navegador puede borrar estos datos si no usas la app: exporta copias a menudo.",
+    pendingText(),
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+function updateStorageStatus() {
+  if (!wardrobe) return;
+  storageStatus.textContent =
+    pendingText() || (storagePersistent ? "Guardado local permanente" : "Guardado solo en este dispositivo");
+  const warning = document.querySelector("#backup-warning");
+  if (warning) warning.textContent = backupWarning();
+}
+
+function exportBackup() {
+  downloadJson(`wardrobe-backup-${new Date().toISOString().slice(0, 10)}.json`, {
+    format: "WardrobeBackupV1",
+    exportedAt: new Date().toISOString(),
+    state: wardrobe,
+  });
+  markExported();
   showToast("Copia exportada; guárdala en Nextcloud");
+}
+
+async function exportRaw() {
+  try {
+    downloadJson(`wardrobe-raw-${new Date().toISOString().slice(0, 10)}.json`, await loadState());
+  } catch (error) {
+    showToast(`No se pudieron exportar los datos: ${error.message}`);
+  }
 }
 
 function confirmImport(candidate, exportedAt = "") {
   validateWardrobe(candidate);
   const units = total(candidate.allocations);
+  const older = Date.parse(candidate.updatedAt) < Date.parse(wardrobe.updatedAt);
   showDialog({
     title: "Importar copia",
     submitLabel: "Importar",
     body: `<p>La copia contiene <strong>${quantityLabel(units)}</strong> en ${candidate.models.length} modelos${exportedAt ? ` y fue exportada el ${escapeHtml(formatDate(exportedAt, true))}` : ""}.</p>
-      <aside class="notice"><p>Exporta primero el inventario actual si puedes necesitarlo. Esta operación no fusiona dos dispositivos.</p></aside>
+      <p class="small">Actual: revisión ${wardrobe.revision}, actualizado ${escapeHtml(formatDate(wardrobe.updatedAt, true))}. Copia: revisión ${candidate.revision}, actualizada ${escapeHtml(formatDate(candidate.updatedAt, true))}.</p>
+      <aside class="notice"><p>${older ? "<strong>La copia es más antigua que el inventario actual.</strong> " : ""}Exporta primero el inventario actual si puedes necesitarlo. Esta operación no fusiona dos dispositivos.</p></aside>
       <label>Escribe IMPORTAR para confirmar<input name="confirmation" required pattern="IMPORTAR" autocomplete="off" /></label>`,
     action: async () => {
       await replaceState(structuredClone(candidate));
       wardrobe = await loadState();
+      markExported();
       if (dialog.open) deferRenderUntilDialogCloses = true;
       else render();
       showToast("Copia importada correctamente");
@@ -1030,14 +1061,16 @@ app.addEventListener("input", (event) => {
   }
   if (event.target.id === "trip-search") {
     const candidates = document.querySelector("#trip-candidates");
-    if (candidates) candidates.innerHTML = travelCandidatesHtml(event.target.value);
+    tripSearch = event.target.value;
+    if (candidates) candidates.innerHTML = travelCandidatesHtml(tripSearch);
   }
 });
 
 app.addEventListener("change", (event) => {
   if (event.target.dataset.locationFilter) {
     locationFilters[event.target.dataset.locationFilter] = event.target.value;
-    render();
+    const results = document.querySelector("#location-results");
+    if (results) results.innerHTML = locationResultsHtml(filteredLocationId);
     return;
   }
   if (event.target.dataset.filter) {
@@ -1050,6 +1083,10 @@ app.addEventListener("click", async (event) => {
   const button = event.target.closest("[data-action]");
   if (!button) return;
   const action = button.dataset.action;
+  if (action === "export-raw") {
+    await exportRaw();
+    return;
+  }
   const allocation = findById(wardrobe.allocations, button.dataset.id);
   const entry = findById(wardrobe.tripEntries, button.dataset.id);
   const model = modelById(button.dataset.id);
@@ -1057,7 +1094,6 @@ app.addEventListener("click", async (event) => {
   try {
     if (action === "open-location") location.hash = `#ubicaciones/${encodeURIComponent(button.dataset.id)}`;
     else if (action === "setup") openSetup();
-    else if (action === "add-units") openAddUnits();
     else if (action === "move") openMove(allocation);
     else if (action === "change-usage") openUsage(allocation);
     else if (action === "change-status") openStatus({ allocation });
@@ -1084,11 +1120,10 @@ app.addEventListener("click", async (event) => {
         button.dataset.active === "true" ? "Elemento activado" : "Elemento desactivado",
       );
     } else if (action === "issue-toggle") {
-      await mutate((state) => {
-        const issue = findById(state.reviewIssues, button.dataset.id);
-        issue.resolved = !issue.resolved;
-        validateWardrobe(state);
-      }, "Revisión actualizada");
+      await mutate(
+        (state) => setIssueResolved(state, { issueId: button.dataset.id, resolved: !findById(state.reviewIssues, button.dataset.id)?.resolved }),
+        "Revisión actualizada",
+      );
     } else if (action === "export") exportBackup();
     else if (action === "import") importInput.click();
   } catch (error) {
@@ -1170,17 +1205,17 @@ async function boot() {
   } catch (error) {
     document.documentElement.dataset.appState = "error";
     app.setAttribute("aria-busy", "false");
-    app.innerHTML = `<section class="panel"><h1>No se pudo abrir el armario</h1><p>${escapeHtml(error.message)}</p><p>Prueba a recargar la página. No borres los datos del navegador si no tienes una copia exportada.</p></section>`;
+    app.innerHTML = `<section class="panel"><h1>No se pudo abrir el armario</h1><p>${escapeHtml(error.message)}</p><p>Prueba a recargar la página. No borres los datos del navegador si no tienes una copia exportada.</p><button class="button subtle" type="button" data-action="export-raw">Exportar datos sin validar</button></section>`;
     return;
   }
 
   document.documentElement.dataset.appState = "ready";
   try {
-    const persistent = await requestPersistentStorage();
-    storageStatus.textContent = persistent ? "Guardado local permanente" : "Guardado solo en este dispositivo";
+    storagePersistent = await requestPersistentStorage();
   } catch {
-    storageStatus.textContent = "Guardado solo en este dispositivo";
+    storagePersistent = false;
   }
+  updateStorageStatus();
   onExternalChange(async () => {
     try {
       wardrobe = await loadState();

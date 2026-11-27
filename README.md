@@ -7,15 +7,9 @@ La aplicación no tiene servidor de datos, cuentas ni analítica. El inventario 
 ## Primer uso
 
 1. Abre la aplicación publicada e instálala desde el navegador si quieres usarla como una app.
-2. Convierte el Excel local:
-
-   ```bash
-   python scripts/import_inventory.py data/Inventario.xlsx backups/inventario-inicial.json
-   ```
-
-3. En **Ajustes → Importar JSON**, selecciona `backups/inventario-inicial.json` y confirma la sustitución.
-4. Revisa en Ajustes las incidencias que el importador ha dejado deliberadamente sin adivinar.
-5. Exporta una copia JSON a Nextcloud antes de cambiar de dispositivo.
+2. En **Ajustes**, configura al menos una ubicación y un uso, o usa **Importar JSON** con una copia existente y confirma la sustitución.
+3. Revisa en Ajustes las incidencias de revisión que haya pendientes.
+4. Exporta una copia JSON a Nextcloud antes de cambiar de dispositivo.
 
 El dispositivo que estés usando es la única copia autoritativa. La importación sustituye el inventario completo: no mezcla cambios de dos dispositivos.
 
@@ -43,10 +37,6 @@ Ejecuta las pruebas con:
 
 ```bash
 node --test tests/*.test.mjs
-python -m unittest discover -s tests -p 'test_*.py'
-python scripts/import_inventory.py --check data/Inventario.xlsx
 ```
 
-La última orden valida también las cifras conocidas del Excel privado: 276 unidades, 232 modelos, 242 repartos y 22 incidencias de revisión.
-
-Cada `push` a `main` ejecuta las pruebas, comprueba que no haya inventarios dentro de `app/` y despliega la PWA con GitHub Pages.
+Cada `push` a `main` (y cada pull request, sin desplegar) ejecuta las pruebas, comprueba que no haya inventarios dentro de `app/` y despliega la PWA con GitHub Pages.

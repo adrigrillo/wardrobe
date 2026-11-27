@@ -17,6 +17,10 @@ import {
   renameCatalogItem,
   reclassifyUnits,
   reserveForTrip,
+  matchingModels,
+  setIssueResolved,
+  tripCandidates,
+  updateModelDetails,
   startTrip,
   setCatalogItemActive,
   validateWardrobe,
@@ -320,6 +324,56 @@ test("permite desactivar una ubicación sin unidades aunque permanezca en el his
   assert.equal(findByIdForTest(state.locations, temporaryId).active, false);
   assert.equal(state.tripEntries[0].locationId, temporaryId);
   assert.equal(validateWardrobe(state), state);
+});
+
+test("la búsqueda ignora acentos y mayúsculas y los filtros de reparto excluyen modelos", () => {
+  const state = createWardrobe();
+  const base = ids(state);
+  addUnits(state, { ...base, colorStyle: "Azul Cielo", quantity: 1, notes: "Algodón" });
+  addUnits(state, { ...base, locationId: base.villageId, colorStyle: "Rojas", quantity: 1 });
+
+  assert.deepEqual(
+    matchingModels(state, { search: "ALGODON" }).map((model) => model.colorStyle),
+    ["Azul Cielo"],
+  );
+  assert.deepEqual(
+    matchingModels(state, { location: base.villageId }).map((model) => model.colorStyle),
+    ["Rojas"],
+  );
+});
+
+test("la búsqueda de viaje devuelve vacío sin texto y excluye reservadas y retiradas", () => {
+  const state = createWardrobe();
+  const base = ids(state);
+  const { allocationId } = addUnits(state, { ...base, colorStyle: "Negras", quantity: 1 });
+  addUnits(state, { ...base, colorStyle: "Negras", quantity: 1, status: STATUS.RETIRED });
+  assert.deepEqual(tripCandidates(state, "  "), []);
+  assert.equal(tripCandidates(state, "NEGRAS zapatillas").length, 1);
+
+  startTrip(state, { name: "Viaje" });
+  reserveForTrip(state, { allocationId, quantity: 1 });
+  assert.deepEqual(tripCandidates(state, "negras"), []);
+});
+
+test("actualiza detalles del modelo y la revisión de incidencias desde el dominio", () => {
+  const state = createWardrobe();
+  const base = ids(state);
+  const { modelId } = addUnits(state, { ...base, colorStyle: "Negras", quantity: 1 });
+  updateModelDetails(state, { modelId, season: SEASON.WINTER, notes: "  abrigo  " });
+  assert.equal(state.models[0].season, SEASON.WINTER);
+  assert.equal(state.models[0].notes, "abrigo");
+  assert.throws(() => updateModelDetails(state, { modelId, season: "x", notes: "" }), /Temporada/);
+
+  state.reviewIssues.push({ id: "issue-1", resolved: false });
+  setIssueResolved(state, { issueId: "issue-1", resolved: true });
+  assert.equal(state.reviewIssues[0].resolved, true);
+  assert.throws(() => setIssueResolved(state, { issueId: "nope", resolved: true }), /no existe/);
+});
+
+test("rechaza ids con caracteres que rompen el HTML", () => {
+  const state = createWardrobe();
+  state.types[0].id = 'a"b';
+  assert.throws(() => validateWardrobe(state), /id inválido/);
 });
 
 function findByIdForTest(items, id) {

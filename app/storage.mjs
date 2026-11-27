@@ -92,13 +92,8 @@ export async function transact(mutator) {
           try {
             const state = request.result;
             if (!state) throw new Error("El armario local todavía no existe");
-            const previousRevision = Number(state.revision ?? 0);
             const result = mutator(state);
             if (result instanceof Promise) throw new Error("La operación local debe ser síncrona");
-            if (state.revision === previousRevision) {
-              state.revision = previousRevision + 1;
-              state.updatedAt = new Date().toISOString();
-            }
             store.put(state, STATE_KEY);
             resolve({ state, result });
           } catch (error) {
